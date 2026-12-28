@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Telegram Bot</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head>
+<body>
+    <div class="panel-container">
+        <div class="panel-header">
+            <h3>📢 Telegram Bot</h3>
+        </div>
+
+        <!-- INFO DEL BOT -->
+        <div class="card">
+            <p class="card-title">ℹ️ Bot activo</p>
+            <p class="info-text">
+                Conecta con <strong>@mi_panel_excel_bot</strong> para leer y enviar mensajes desde Excel.
+            </p>
+            <p class="info-text" style="margin:0;">
+                💡 Primera vez: abre Telegram, busca el bot y envíale un mensaje (ej: "hola") para activar el chat.
+            </p>
+        </div>
+
+        <!-- CONFIGURACIÓN -->
+        <div class="card">
+            <p class="card-title">🔑 Configuración</p>
+            <label for="tg-access-key">ACCESS_KEY del proxy Cloudflare:</label>
+            <input type="password" id="tg-access-key" placeholder="Pega tu ACCESS_KEY aquí" />
+            <button class="btn-secondary" onclick="acciones.guardarTelegramKey()">💾 Guardar clave</button>
+            <p class="info-text" id="tg-key-status" style="margin-top:6px;"></p>
+        </div>
+
+        <!-- MENSAJERÍA -->
+        <div class="card">
+            <p class="card-title">💬 Mensajería</p>
+
+            <div style="display:flex; gap:8px; margin-bottom:10px;">
+                <button class="btn-primary" onclick="acciones.cargarTelegram()">🔄 Cargar mensajes</button>
+                <button class="btn-secondary" onclick="acciones.limpiarTelegram()">🧹 Limpiar</button>
+            </div>
+
+            <label for="tg-envio">✉️ Enviar mensaje al bot:</label>
+            <input type="text" id="tg-envio" placeholder="Escribe algo y pulsa Enviar..." />
+            <button class="btn-secondary" onclick="acciones.enviarTelegram()">📤 Enviar</button>
+
+            <div id="telegram-resultados" class="resultados-box">
+                ⏳ Sin datos aún. Pulsa "Cargar mensajes".
+            </div>
+        </div>
+
+        <!-- ESTADO -->
+        <p id="estado" class="status-text"></p>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
