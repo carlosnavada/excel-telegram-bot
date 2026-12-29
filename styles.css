@@ -101,3 +101,98 @@ button {
     min-height: 16px;
     font-weight: 500;
 }
+
+/* ====== 📢 Telegram: estilos del feed ====== */
+.msg-contador {
+    font-weight: 600;
+    color: #107c10;
+    margin-bottom: 10px;
+    font-size: 12px;
+}
+.msg-card {
+    background: #ffffff;
+    border: 1px solid #e1dfdd;
+    border-left: 3px solid #0078d4;
+    border-radius: 4px;
+    padding: 10px;
+    margin-bottom: 10px;
+}
+.msg-header {
+    font-size: 11px;
+    color: #605e5c;
+    margin-bottom: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+.msg-autor {
+    font-weight: 600;
+    color: #201f1e;
+}
+.msg-subtitulo {
+    color: #0078d4;
+    font-style: italic;
+}
+.msg-fecha {
+    color: #a19f9d;
+    font-size: 10px;
+}
+.msg-body {
+    font-size: 12px;
+    color: #323130;
+}
+.msg-texto {
+    margin-bottom: 6px;
+    line-height: 1.4;
+    word-break: break-word;
+}
+.msg-foto {
+    max-width: 100%;
+    max-height: 200px;
+    border-radius: 4px;
+    margin-top: 6px;
+    border: 1px solid #e1dfdd;
+    display: block;
+}
+.msg-foto:hover {
+    border-color: #0078d4;
+}
+.msg-media-info {
+    background: #f3f2f1;
+    padding: 6px 8px;
+    border-radius: 3px;
+    margin-top: 6px;
+    font-size: 11px;
+    color: #605e5c;
+}
+.msg-media-info code {
+    background: #e1dfdd;
+    padding: 1px 4px;
+    border-radius: 2px;
+    font-size: 10px;
+    word-break: break-all;
+}
+.msg-link {
+    display: inline-block;
+    margin-top: 4px;
+    color: #0078d4;
+    text-decoration: none;
+    font-size: 11px;
+    word-break: break-all;
+}
+.msg-link:hover {
+    text-decoration: underline;
+}
+.msg-cargando { color: #0078d4; font-style: italic; }
+.msg-aviso { color: #8a8886; font-style: italic; }
+.msg-ok { color: #107c10; }
+.msg-error { color: #a80000; }
+.msg-error pre, .msg-aviso pre {
+    background: #f3f2f1;
+    padding: 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    overflow-x: auto;
+    margin-top: 4px;
+}
