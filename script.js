@@ -5,7 +5,6 @@ const TG_BOT_USERNAME = '@mi_panel_excel_bot';
 // ====== INICIALIZACIÓN ======
 Office.onReady((info) => {
     if (info.host === Office.HostType.Excel) {
-        // Al arrancar, comprobamos si ya hay clave guardada
         const claveGuardada = localStorage.getItem('tg_access_key');
         const statusEl = document.getElementById('tg-key-status');
         if (claveGuardada) {
@@ -18,14 +17,34 @@ Office.onReady((info) => {
     }
 });
 
+// ====== HELPERS ======
+function getAuthHeaders() {
+    const key = localStorage.getItem('tg_access_key') ||
+                (document.getElementById('tg-access-key')?.value.trim());
+    return {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + key
+    };
+}
+
+function formatFecha(ts) {
+    return new Date(ts * 1000).toLocaleString('es-ES', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
+    });
+}
+
+function escapeHtml(texto) {
+    if (!texto) return '';
+    return String(texto)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
 // ====== ACCIONES ======
 const acciones = {
-
-    _getTelegramKey: () => {
-        const guardada = localStorage.getItem('tg_access_key');
-        const input = document.getElementById('tg-access-key');
-        return (input && input.value.trim()) ? input.value.trim() : guardada;
-    },
 
     guardarTelegramKey: () => {
         const input = document.getElementById('tg-access-key');
@@ -43,20 +62,20 @@ const acciones = {
     },
 
     cargarTelegram: async () => {
-        const key = acciones._getTelegramKey();
         const out = document.getElementById('telegram-resultados');
+        const key = localStorage.getItem('tg_access_key') ||
+                    document.getElementById('tg-access-key')?.value.trim();
         if (!key) {
-            out.innerText = '⚠️ Primero guarda tu ACCESS_KEY arriba.';
+            out.innerHTML = '<div class="msg-aviso">⚠️ Primero guarda tu ACCESS_KEY arriba.</div>';
             return;
         }
-        out.innerText = '⏳ Conectando con Telegram...';
+
+        out.innerHTML = '<div class="msg-cargando">⏳ Conectando con Telegram...</div>';
+
         try {
             const r = await fetch(TG_PROXY_URL, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': 'Bearer ' + key
-                },
+                headers: getAuthHeaders(),
                 body: JSON.stringify({
                     method: 'getUpdates',
                     params: { timeout: 5, allowed_updates: ['message'] }
@@ -65,87 +84,176 @@ const acciones = {
             const j = await r.json();
 
             if (!j.ok) {
-                out.innerText = '❌ Error API:\n' + JSON.stringify(j, null, 2);
+                out.innerHTML = `<div class="msg-error">❌ Error API:<br><pre>${escapeHtml(JSON.stringify(j, null, 2))}</pre></div>`;
                 return;
             }
+
             if (!j.result || j.result.length === 0) {
-                out.innerText = '📭 No hay mensajes nuevos.\n\n💡 Abre Telegram, busca ' + TG_BOT_USERNAME + ' y envíale un mensaje. Luego vuelve a pulsar "Cargar mensajes".';
+                out.innerHTML = `<div class="msg-aviso">📭 No hay mensajes nuevos.<br><br>💡 Abre Telegram, busca <b>${TG_BOT_USERNAME}</b> y envíale (o reenvíale) un mensaje. Luego pulsa "Cargar mensajes".</div>`;
                 return;
             }
 
-            const textos = j.result.map(u => {
-                const m = u.message;
-                if (!m) return null;
-                const de = m.from?.first_name || m.from?.username || '?';
-                const texto = m.text || (m.photo ? '📷 [foto]' : '(contenido no texto)');
-                const fecha = new Date(m.date * 1000).toLocaleString('es-ES');
-                return `👤 ${de}  [${fecha}]\n   ${texto}`;
-            }).filter(Boolean).join('\n\n');
+            // Limpiamos el contenedor y vamos añadiendo cada mensaje como un bloque
+            out.innerHTML = '';
+            const contador = document.createElement('div');
+            contador.className = 'msg-contador';
+            contador.innerText = `✅ ${j.result.length} mensaje(s) recibido(s):`;
+            out.appendChild(contador);
 
-            out.innerText = `✅ ${j.result.length} mensaje(s) recibido(s):\n\n${textos}`;
+            for (const update of j.result) {
+                const msg = update.message;
+                if (!msg) continue;
+
+                const card = document.createElement('div');
+                card.className = 'msg-card';
+
+                // Cabecera: autor + fecha
+                const header = document.createElement('div');
+                header.className = 'msg-header';
+
+                let autor = msg.from?.first_name || msg.from?.username || '?';
+                let subtitulo = '';
+
+                // Si es reenviado, mostrar el autor original
+                if (msg.forward_from_chat) {
+                    subtitulo = `reenviado de <b>${escapeHtml(msg.forward_from_chat.title || msg.forward_from_chat.username || 'canal')}</b>`;
+                } else if (msg.forward_from) {
+                    subtitulo = `reenviado de <b>${escapeHtml(msg.forward_from.first_name || msg.forward_from.username || '?')}</b>`;
+                }
+
+                header.innerHTML = `<span class="msg-autor">👤 ${escapeHtml(autor)}</span> ${subtitulo ? '<span class="msg-subtitulo">' + subtitulo + '</span>' : ''} <span class="msg-fecha">[${formatFecha(msg.date)}]</span>`;
+                card.appendChild(header);
+
+                // Contenido del mensaje
+                const body = document.createElement('div');
+                body.className = 'msg-body';
+
+                // Texto / caption
+                const texto = msg.text || msg.caption || '';
+                if (texto) {
+                    const p = document.createElement('div');
+                    p.className = 'msg-texto';
+                    p.innerHTML = escapeHtml(texto).replace(/\n/g, '<br>');
+                    body.appendChild(p);
+                }
+
+                // 📷 FOTOS
+                if (msg.photo && msg.photo.length > 0) {
+                    // El último elemento del array es la mayor resolución
+                    const foto = msg.photo[msg.photo.length - 1];
+                    const fileId = foto.file_id;
+                    const img = document.createElement('img');
+                    img.className = 'msg-foto';
+                    img.alt = 'Foto de Telegram';
+                    img.style.cursor = 'pointer';
+                    img.title = 'Clic para ampliar';
+
+                    // Cargamos la imagen vía fetch (para enviar la cabecera Authorization)
+                    try {
+                        const imgRes = await fetch(`${TG_PROXY_URL}/download?file_id=${encodeURIComponent(fileId)}`, {
+                            method: 'GET',
+                            headers: { 'Authorization': 'Bearer ' + key }
+                        });
+                        if (imgRes.ok) {
+                            const blob = await imgRes.blob();
+                            img.src = URL.createObjectURL(blob);
+                            img.onclick = () => window.open(img.src, '_blank');
+                        } else {
+                            img.alt = '⚠️ No se pudo cargar la imagen';
+                        }
+                    } catch (e) {
+                        img.alt = '⚠️ Error al cargar imagen: ' + e.message;
+                    }
+                    body.appendChild(img);
+                }
+
+                // 🎥 VÍDEO
+                if (msg.video) {
+                    const div = document.createElement('div');
+                    div.className = 'msg-media-info';
+                    div.innerHTML = `🎥 Vídeo (${msg.video.duration}s, ${msg.video.width}x${msg.video.height})<br>
+                                     <small>file_id: <code>${escapeHtml(msg.video.file_id)}</code></small>`;
+                    body.appendChild(div);
+                }
+
+                // 📎 DOCUMENTO
+                if (msg.document) {
+                    const div = document.createElement('div');
+                    div.className = 'msg-media-info';
+                    div.innerHTML = `📎 Documento: <b>${escapeHtml(msg.document.file_name || 'sin nombre')}</b><br>
+                                     <small>file_id: <code>${escapeHtml(msg.document.file_id)}</code></small>`;
+                    body.appendChild(div);
+                }
+
+                // 🔗 ENLACES dentro del texto (los detectamos y los hacemos clicables)
+                if (msg.entities) {
+                    msg.entities.forEach(ent => {
+                        if (ent.type === 'url' || ent.type === 'text_link') {
+                            const url = ent.type === 'text_link' ? ent.url : texto.substring(ent.offset, ent.offset + ent.length);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.target = '_blank';
+                            a.className = 'msg-link';
+                            a.innerText = '🔗 ' + url;
+                            body.appendChild(a);
+                        }
+                    });
+                }
+
+                card.appendChild(body);
+                out.appendChild(card);
+            }
+
         } catch (e) {
-            out.innerText = '❌ Error de red: ' + e.message + '\n\nRevisa tu VPN/Internet.';
+            out.innerHTML = `<div class="msg-error">❌ Error de red: ${escapeHtml(e.message)}<br><br>Revisa tu VPN/Internet.</div>`;
         }
     },
 
     enviarTelegram: async () => {
-        const key = acciones._getTelegramKey();
+        const key = localStorage.getItem('tg_access_key') ||
+                    document.getElementById('tg-access-key')?.value.trim();
         const input = document.getElementById('tg-envio');
         const out = document.getElementById('telegram-resultados');
         const texto = input.value.trim();
-        if (!key) {
-            out.innerText = '⚠️ Primero guarda tu ACCESS_KEY.';
-            return;
-        }
-        if (!texto) {
-            out.innerText = '⚠️ Escribe un mensaje.';
-            return;
-        }
-        out.innerText = '⏳ Enviando...';
+        if (!key) { out.innerHTML = '<div class="msg-aviso">⚠️ Primero guarda tu ACCESS_KEY.</div>'; return; }
+        if (!texto) { out.innerHTML = '<div class="msg-aviso">⚠️ Escribe un mensaje.</div>'; return; }
+
+        out.innerHTML = '<div class="msg-cargando">⏳ Enviando...</div>';
         try {
-            // 1. Obtener el chat_id del último mensaje recibido
             const r1 = await fetch(TG_PROXY_URL, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+                headers: getAuthHeaders(),
                 body: JSON.stringify({ method: 'getUpdates', params: {} })
             });
             const j1 = await r1.json();
-
             let chatId = null;
             if (j1.ok && j1.result && j1.result.length > 0) {
                 const ultimo = j1.result[j1.result.length - 1];
                 chatId = ultimo.message?.chat?.id;
             }
-
             if (!chatId) {
-                out.innerText = '⚠️ No hay chat activo.\n\n💡 Abre Telegram, busca ' + TG_BOT_USERNAME + ' y envíale un mensaje primero (ej: "hola"). Luego vuelve a intentar.';
+                out.innerHTML = `<div class="msg-aviso">⚠️ No hay chat activo.<br><br>💡 Abre Telegram, busca <b>${TG_BOT_USERNAME}</b> y envíale un mensaje primero (ej: "hola"). Luego vuelve a intentar.</div>`;
                 return;
             }
-
-            // 2. Enviar el mensaje
             const r2 = await fetch(TG_PROXY_URL, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-                body: JSON.stringify({
-                    method: 'sendMessage',
-                    params: { chat_id: chatId, text: texto }
-                })
+                headers: getAuthHeaders(),
+                body: JSON.stringify({ method: 'sendMessage', params: { chat_id: chatId, text: texto } })
             });
             const j2 = await r2.json();
-
             if (j2.ok) {
-                out.innerText = `✅ Mensaje enviado al chat ${chatId}:\n"${texto}"`;
+                out.innerHTML = `<div class="msg-ok">✅ Mensaje enviado al chat ${chatId}:\n"${escapeHtml(texto)}"</div>`;
                 input.value = '';
             } else {
-                out.innerText = '❌ Error al enviar:\n' + JSON.stringify(j2, null, 2);
+                out.innerHTML = `<div class="msg-error">❌ Error al enviar:<br><pre>${escapeHtml(JSON.stringify(j2, null, 2))}</pre></div>`;
             }
         } catch (e) {
-            out.innerText = '❌ Error: ' + e.message;
+            out.innerHTML = `<div class="msg-error">❌ Error: ${escapeHtml(e.message)}</div>`;
         }
     },
 
     limpiarTelegram: () => {
-        document.getElementById('telegram-resultados').innerText = '⏳ Sin datos aún. Pulsa "Cargar mensajes".';
+        document.getElementById('telegram-resultados').innerHTML = '<div class="msg-aviso">⏳ Sin datos aún. Pulsa "Cargar mensajes".</div>';
         document.getElementById('tg-envio').value = '';
     }
 };
