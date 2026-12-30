@@ -43,20 +43,42 @@ function escapeHtml(texto) {
 function extraerDatos(msg) {
     const tipo = msg.video ? 'vídeo' : msg.photo ? 'foto' : msg.document ? 'documento' : (msg.text||msg.caption||'').match(/https?:\/\//) ? 'enlace' : 'texto';
     const canal = msg.forward_from_chat ? (msg.forward_from_chat.title || msg.forward_from_chat.username || '') : '';
-    const texto = msg.text || msg.caption || '';
-    // primer enlace que aparezca en el texto
-    const mUrl = texto.match(/https?:\/\/[^\s]+/);
-    const enlace = mUrl ? mUrl[0] : '';
+    const textoRaw = msg.text || msg.caption || '';
+    
+    // 1. Extraer TODOS los enlaces de msg.entities (incluidos text_link)
+    const enlaces = [];
+    if (msg.entities && msg.entities.length > 0) {
+        msg.entities.forEach(ent => {
+            if (ent.type === 'url' || ent.type === 'text_link') {
+                const url = ent.type === 'text_link' ? ent.url : textoRaw.substring(ent.offset, ent.offset + ent.length);
+                if (!enlaces.includes(url)) enlaces.push(url);
+            }
+        });
+    }
+    // 2. Fallback: si no hay entities, buscar URLs en el texto con regex
+    if (enlaces.length === 0) {
+        const urlsEnTexto = textoRaw.match(/https?:\/\/[^\s]+/g);
+        if (urlsEnTexto) urlsEnTexto.forEach(u => { if (!enlaces.includes(u)) enlaces.push(u); });
+    }
+    
+    // 3. Limpiar el texto: quitar las URLs para que no aparezcan duplicadas
+    let textoLimpio = textoRaw;
+    enlaces.forEach(url => {
+        // Quitar la URL del texto (si está escrita)
+        textoLimpio = textoLimpio.replace(url, '').replace(/\s{2,}/g, ' ').trim();
+    });
+    
     const fotoId = (msg.photo && msg.photo.length) ? msg.photo[msg.photo.length-1].file_id : '';
     const videoId = msg.video ? msg.video.file_id : '';
+    
     return {
         fecha: soloFecha(msg.date),
         hora: soloHora(msg.date),
         autor: msg.from?.first_name || msg.from?.username || '?',
         canal,
         tipo,
-        texto,
-        enlace,
+        texto: textoLimpio,  // ← texto SIN los enlaces
+        enlace: enlaces.join('\n'),  // ← todos los enlaces, uno por línea
         fotoId,
         videoId
     };
