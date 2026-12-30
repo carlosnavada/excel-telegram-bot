@@ -81,48 +81,37 @@ const acciones = {
         const out = document.getElementById('telegram-resultados');
         const key = localStorage.getItem('tg_access_key') || document.getElementById('tg-access-key')?.value.trim();
         if (!key) { out.innerHTML = '<div class="msg-aviso">⚠️ Primero guarda tu ACCESS_KEY arriba.</div>'; return; }
-
         out.innerHTML = '<div class="msg-cargando">⏳ Conectando con Telegram...</div>';
-
         try {
-            const r = await fetch(TG_PROXY_URL, {
-                method: 'POST',
-                headers: getAuthHeaders(),
-                body: JSON.stringify({ method: 'getUpdates', params: { timeout: 5, allowed_updates: ['message'] } })
-            });
+            const r = await fetch(TG_PROXY_URL, { method:'POST', headers:getAuthHeaders(), body: JSON.stringify({ method:'getUpdates', params:{ timeout:5, allowed_updates:['message'] } }) });
             const j = await r.json();
-
-            if (!j.ok) { out.innerHTML = `<div class="msg-error">❌ Error API:<br><pre>${escapeHtml(JSON.stringify(j,null,2))}</pre></div>`; return; }
-            if (!j.result || j.result.length === 0) {
-                out.innerHTML = `<div class="msg-aviso">📭 No hay mensajes nuevos.<br><br>💡 Abre Telegram, busca <b>${TG_BOT_USERNAME}</b> y envíale (o reenvíale) un mensaje. Luego pulsa "Cargar mensajes".</div>`;
-                return;
-            }
-
-            ULTIMOS_UPDATES = j.result;   // ← los guardamos para convertirlos luego
+            if (!j.ok) { out.innerHTML = '<div class="msg-error">❌ Error API:<br><pre>'+escapeHtml(JSON.stringify(j,null,2))+'</pre></div>'; return; }
+            if (!j.result || j.result.length === 0) { out.innerHTML = '<div class="msg-aviso">📭 No hay mensajes nuevos.<br><br>💡 Abre Telegram, busca <b>'+TG_BOT_USERNAME+'</b> y envíale (o reenvíale) un mensaje. Luego pulsa "Cargar mensajes".</div>'; return; }
+    
+            ULTIMOS_UPDATES = j.result;
             out.innerHTML = '';
             const contador = document.createElement('div');
             contador.className = 'msg-contador';
-            contador.innerText = `✅ ${j.result.length} mensaje(s) recibido(s):`;
+            contador.innerText = '✅ '+j.result.length+' mensaje(s) recibido(s):';
             out.appendChild(contador);
-
-            j.result.forEach((update, idx) => {
+    
+            for (let idx = 0; idx < j.result.length; idx++) {
+                const update = j.result[idx];
                 const msg = update.message;
-                if (!msg) return;
-
+                if (!msg) continue;
+    
                 const card = document.createElement('div');
                 card.className = 'msg-card';
-
-                // Cabecera
+    
                 const header = document.createElement('div');
                 header.className = 'msg-header';
                 let autor = msg.from?.first_name || msg.from?.username || '?';
                 let subtitulo = '';
-                if (msg.forward_from_chat) subtitulo = `reenviado de <b>${escapeHtml(msg.forward_from_chat.title || msg.forward_from_chat.username || 'canal')}</b>`;
-                else if (msg.forward_from) subtitulo = `reenviado de <b>${escapeHtml(msg.forward_from.first_name || msg.forward_from.username || '?')}</b>`;
-                header.innerHTML = `<span class="msg-autor">👤 ${escapeHtml(autor)}</span> ${subtitulo ? '<span class="msg-subtitulo">'+subtitulo+'</span>' : ''} <span class="msg-fecha">[${formatFecha(msg.date)}]</span>`;
+                if (msg.forward_from_chat) subtitulo = 'reenviado de <b>'+escapeHtml(msg.forward_from_chat.title || msg.forward_from_chat.username || 'canal')+'</b>';
+                else if (msg.forward_from) subtitulo = 'reenviado de <b>'+escapeHtml(msg.forward_from.first_name || msg.forward_from.username || '?')+'</b>';
+                header.innerHTML = '<span class="msg-autor">👤 '+escapeHtml(autor)+'</span> '+(subtitulo?'<span class="msg-subtitulo">'+subtitulo+'</span>':'')+' <span class="msg-fecha">['+formatFecha(msg.date)+']</span>';
                 card.appendChild(header);
-
-                // Cuerpo
+    
                 const body = document.createElement('div');
                 body.className = 'msg-body';
                 const texto = msg.text || msg.caption || '';
@@ -132,8 +121,7 @@ const acciones = {
                     p.innerHTML = escapeHtml(texto).replace(/\n/g,'<br>');
                     body.appendChild(p);
                 }
-
-                // 📷 FOTOS (con lightbox)
+    
                 if (msg.photo && msg.photo.length > 0) {
                     const foto = msg.photo[msg.photo.length - 1];
                     const img = document.createElement('img');
@@ -142,45 +130,41 @@ const acciones = {
                     img.style.cursor = 'pointer';
                     img.title = 'Clic para ampliar';
                     try {
-                        const imgRes = await fetch(`${TG_PROXY_URL}/download?file_id=${encodeURIComponent(foto.file_id)}`, {
-                            method: 'GET', headers: { 'Authorization': 'Bearer ' + key }
-                        });
+                        const imgRes = await fetch(TG_PROXY_URL+'/download?file_id='+encodeURIComponent(foto.file_id), { method:'GET', headers:{ 'Authorization':'Bearer '+key } });
                         if (imgRes.ok) {
                             const blobUrl = URL.createObjectURL(await imgRes.blob());
                             img.src = blobUrl;
                             img.onclick = () => {
-                                document.getElementById('tg-lightbox-img').src = blobUrl;
-                                document.getElementById('tg-lightbox').classList.add('active');
+                                const lb = document.getElementById('tg-lightbox');
+                                const lbi = document.getElementById('tg-lightbox-img');
+                                if (lb && lbi) { lbi.src = blobUrl; lb.classList.add('active'); }
+                                else window.open(blobUrl, '_blank');
                             };
                         } else img.alt = '⚠️ No se pudo cargar la imagen';
-                    } catch (e) { img.alt = '⚠️ Error: ' + e.message; }
+                    } catch (e) { img.alt = '⚠️ Error: '+e.message; }
                     body.appendChild(img);
                 }
-
-                // 🎥 VÍDEO
+    
                 if (msg.video) {
                     const div = document.createElement('div');
                     div.className = 'msg-media-info';
-                    div.innerHTML = `🎥 Vídeo (${msg.video.duration}s)<br><small>file_id: <code>${escapeHtml(msg.video.file_id)}</code></small>`;
+                    div.innerHTML = '🎥 Vídeo ('+(msg.video.duration||'?')+'s)<br><small>file_id: <code>'+escapeHtml(msg.video.file_id)+'</code></small>';
                     body.appendChild(div);
                 }
-
-                // 📎 DOCUMENTO
+    
                 if (msg.document) {
                     const div = document.createElement('div');
                     div.className = 'msg-media-info';
-                    div.innerHTML = `📎 Documento: <b>${escapeHtml(msg.document.file_name||'sin nombre')}</b><br><small>file_id: <code>${escapeHtml(msg.document.file_id)}</code></small>`;
+                    div.innerHTML = '📎 Documento: <b>'+escapeHtml(msg.document.file_name||'sin nombre')+'</b><br><small>file_id: <code>'+escapeHtml(msg.document.file_id)+'</code></small>';
                     body.appendChild(div);
                 }
-
-                // 🔗 Enlaces clicables SIN duplicar (reconstruye el texto con <a>)
+    
                 if (msg.entities && msg.entities.length > 0 && texto) {
                     let htmlTexto = '', pos = 0;
                     msg.entities.forEach(ent => {
                         if (ent.type === 'url' || ent.type === 'text_link') {
                             const url = ent.type === 'text_link' ? ent.url : texto.substring(ent.offset, ent.offset+ent.length);
-                            htmlTexto += escapeHtml(texto.substring(pos, ent.offset)) +
-                                         `<a href="${escapeHtml(url)}" target="_blank" class="msg-link">🔗 ${escapeHtml(url)}</a>`;
+                            htmlTexto += escapeHtml(texto.substring(pos, ent.offset)) + '<a href="'+escapeHtml(url)+'" target="_blank" class="msg-link">🔗 '+escapeHtml(url)+'</a>';
                             pos = ent.offset + ent.length;
                         }
                     });
@@ -188,10 +172,9 @@ const acciones = {
                     const divTexto = body.querySelector('.msg-texto');
                     if (divTexto) divTexto.innerHTML = htmlTexto.replace(/\n/g,'<br>');
                 }
-
+    
                 card.appendChild(body);
-
-                // ➕ Botón "Convertir en tarea"
+    
                 const accionesDiv = document.createElement('div');
                 accionesDiv.className = 'msg-acciones';
                 const btnTarea = document.createElement('button');
@@ -200,12 +183,11 @@ const acciones = {
                 btnTarea.onclick = () => acciones.convertirEnTarea(idx);
                 accionesDiv.appendChild(btnTarea);
                 card.appendChild(accionesDiv);
-
+    
                 out.appendChild(card);
-            });
-
+            }
         } catch (e) {
-            out.innerHTML = `<div class="msg-error">❌ Error de red: ${escapeHtml(e.message)}<br><br>Revisa tu VPN/Internet.</div>`;
+            out.innerHTML = '<div class="msg-error">❌ Error: '+escapeHtml(e.message)+'<br><br><small>'+(e.stack||'')+'</small></div>';
         }
     },
 
