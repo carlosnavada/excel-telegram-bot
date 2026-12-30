@@ -197,52 +197,57 @@ const acciones = {
         const msg = update?.message;
         if (!msg) { feedback('No se encontró el mensaje.', false); return; }
         const d = extraerDatos(msg);
-
+    
         try {
             await Excel.run(async (context) => {
                 const hojas = context.workbook.worksheets;
                 hojas.load('items/name');
                 await context.sync();
-
+    
                 let hoja = hojas.items.find(h => h.name === HOJA_TELEGRAM);
-
-                // Crear la hoja si no existe, con cabeceras
+    
+                // Crear hoja si no existe
                 if (!hoja) {
                     hoja = hojas.add(HOJA_TELEGRAM);
-                    hoja.load('position');
-                    await context.sync();
-                    const cab = hoja.getCell(0,0).getResizedRange(0, COLUMNAS_TELEGRAM.length-1);
-                    cab.values = [COLUMNAS_TELEGRAM];
-                    cab.format.font.bold = true;
-                    cab.format.fill.color = '#0078d4';
-                    cab.format.font.color = '#ffffff';
-                    hoja.getColumns().load('items');
-                    await context.sync();
-                    // autoajustar ancho
-                    for (let i=0;i<COLUMNAS_TELEGRAM.length;i++) hoja.getColumn(i).format.columnWidth = 16;
+                    // Escribir cabeceras en A1:J1
+                    const cabeceraRango = hoja.getRange('A1:J1');
+                    cabeceraRango.values = [COLUMNAS_TELEGRAM];
+                    cabeceraRango.format.font.bold = true;
+                    cabeceraRango.format.fill.color = '#0078d4';
+                    cabeceraRango.format.font.color = '#ffffff';
                     await context.sync();
                 }
-
-                // Calcular la siguiente fila vacía
+    
+                // Calcular la siguiente fila vacía (rowCount es 1-based)
                 const usado = hoja.getUsedRange();
                 usado.load('rowCount');
                 await context.sync();
-                const fila = usado.rowCount; // 0-based: si hay 1 fila (cabecera), fila=1
-
-                // Escribir la fila
-                const celda = hoja.getCell(fila, 0);
-                celda.getResizedRange(0, COLUMNAS_TELEGRAM.length-1).values = [[
-                    d.fecha, d.hora, d.autor, d.canal, d.tipo, d.texto, d.enlace, d.fotoId, d.videoId, ''
+                const filaExcel = usado.rowCount + 1; // Si hay 1 fila (cabecera), la siguiente es 2
+    
+                // Escribir datos en la fila correspondiente
+                const datosRango = hoja.getRange(`A${filaExcel}:J${filaExcel}`);
+                datosRango.values = [[
+                    d.fecha,
+                    d.hora,
+                    d.autor,
+                    d.canal,
+                    d.tipo,
+                    d.texto,
+                    d.enlace,
+                    d.fotoId,
+                    d.videoId,
+                    ''
                 ]];
                 await context.sync();
-
-                feedback(`✅ Tarea añadida a '${HOJA_TELEGRAM}' (fila ${fila+1}).`, true);
+    
+                feedback(`✅ Tarea añadida a '${HOJA_TELEGRAM}' (fila ${filaExcel}).`, true);
             });
         } catch (e) {
             feedback('❌ Error al convertir: ' + e.message, false);
+            console.error('Error convertirEnTarea:', e);
         }
     },
-
+    
     enviarTelegram: async () => {
         const key = localStorage.getItem('tg_access_key') || document.getElementById('tg-access-key')?.value.trim();
         const input = document.getElementById('tg-envio');
