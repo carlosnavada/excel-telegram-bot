@@ -218,3 +218,17 @@ button {
     border-radius: 4px;
     box-shadow: 0 4px 20px rgba(0,0,0,0.5);
 }
+
+/* Botón "Convertir en tarea" */
+.msg-acciones { margin-top: 8px; }
+.btn-tarea {
+    width: auto;
+    padding: 5px 10px;
+    font-size: 11px;
+    background: #107c10;
+    color: #fff;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+}
+.btn-tarea:hover { background: #0b5c0b; }
