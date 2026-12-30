@@ -139,7 +139,6 @@ const acciones = {
 
                 // 📷 FOTOS
                 if (msg.photo && msg.photo.length > 0) {
-                    // El último elemento del array es la mayor resolución
                     const foto = msg.photo[msg.photo.length - 1];
                     const fileId = foto.file_id;
                     const img = document.createElement('img');
@@ -147,8 +146,7 @@ const acciones = {
                     img.alt = 'Foto de Telegram';
                     img.style.cursor = 'pointer';
                     img.title = 'Clic para ampliar';
-
-                    // Cargamos la imagen vía fetch (para enviar la cabecera Authorization)
+                
                     try {
                         const imgRes = await fetch(`${TG_PROXY_URL}/download?file_id=${encodeURIComponent(fileId)}`, {
                             method: 'GET',
@@ -156,8 +154,15 @@ const acciones = {
                         });
                         if (imgRes.ok) {
                             const blob = await imgRes.blob();
-                            img.src = URL.createObjectURL(blob);
-                            img.onclick = () => window.open(img.src, '_blank');
+                            const blobUrl = URL.createObjectURL(blob);
+                            img.src = blobUrl;
+                            // Abrir en lightbox en lugar de window.open
+                            img.onclick = () => {
+                                const lightbox = document.getElementById('tg-lightbox');
+                                const lightboxImg = document.getElementById('tg-lightbox-img');
+                                lightboxImg.src = blobUrl;
+                                lightbox.classList.add('active');
+                            };
                         } else {
                             img.alt = '⚠️ No se pudo cargar la imagen';
                         }
