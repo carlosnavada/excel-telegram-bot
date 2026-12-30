@@ -185,19 +185,24 @@ const acciones = {
                     body.appendChild(div);
                 }
 
-                // 🔗 ENLACES dentro del texto (los detectamos y los hacemos clicables)
-                if (msg.entities) {
+                // 🔗 ENLACES: hacemos clicables las URLs que ya están dentro del texto
+                if (msg.entities && msg.entities.length > 0) {
+                    // Reconstruimos el texto con enlaces HTML en lugar de texto plano
+                    let htmlTexto = '';
+                    let pos = 0;
                     msg.entities.forEach(ent => {
                         if (ent.type === 'url' || ent.type === 'text_link') {
+                            const antes = texto.substring(pos, ent.offset);
                             const url = ent.type === 'text_link' ? ent.url : texto.substring(ent.offset, ent.offset + ent.length);
-                            const a = document.createElement('a');
-                            a.href = url;
-                            a.target = '_blank';
-                            a.className = 'msg-link';
-                            a.innerText = '🔗 ' + url;
-                            body.appendChild(a);
+                            const label = ent.type === 'text_link' ? url : url;
+                            htmlTexto += escapeHtml(antes) + `<a href="${escapeHtml(url)}" target="_blank" class="msg-link">🔗 ${escapeHtml(label)}</a>`;
+                            pos = ent.offset + ent.length;
                         }
                     });
+                    htmlTexto += escapeHtml(texto.substring(pos));
+                    // Reemplazamos el <div class="msg-texto"> que ya añadimos antes
+                    const divTexto = body.querySelector('.msg-texto');
+                    if (divTexto) divTexto.innerHTML = htmlTexto.replace(/\n/g, '<br>');
                 }
 
                 card.appendChild(body);
