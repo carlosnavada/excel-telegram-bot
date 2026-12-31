@@ -7,6 +7,8 @@ const COLUMNAS_TELEGRAM = ['Fecha','Hora','Autor','Canal original','Tipo','Texto
 // Guarda los updates cargados para poder convertirlos en tarea por índice
 let ULTIMOS_UPDATES = [];
 
+let CANALES_MOSTRADOS = []; // ← guarda el nombre del canal tal como lo muestra el panel
+
 // ====== INICIALIZACIÓN ======
 Office.onReady((info) => {
     if (info.host === Office.HostType.Excel) {
@@ -98,6 +100,14 @@ async function descargarArchivo(fileId, tipo, timestamp, autor, nombreOriginal =
             headers: { 'Authorization': 'Bearer ' + key }
         });
         
+        // Aviso del Worker: archivo demasiado grande para el plan gratuito
+        if (res.status === 413) {
+            const info = await res.json();
+            const mb = (info.size / 1024 / 1024).toFixed(1);
+            feedback(`⚠️ Archivo muy grande (${mb} MB). El plan gratuito de Cloudflare no permite descargarlo. Guárdalo desde Telegram de escritorio.`, false);
+            return;
+        }
+        
         if (!res.ok) throw new Error('Error al descargar: ' + res.status);
         
         const blob = await res.blob();
@@ -182,6 +192,12 @@ const acciones = {
                 else if (msg.forward_from) subtitulo = 'reenviado de <b>'+escapeHtml(msg.forward_from.first_name || msg.forward_from.username || '?')+'</b>';
                 header.innerHTML = '<span class="msg-autor">👤 '+escapeHtml(autor)+'</span> '+(subtitulo?'<span class="msg-subtitulo">'+subtitulo+'</span>':'')+' <span class="msg-fecha">['+formatFecha(msg.date)+']</span>';
                 card.appendChild(header);
+
+                // Guardar el nombre del canal tal como lo ve el usuario (para Excel)
+                let canalLimpio = '';
+                if (msg.forward_from_chat) canalLimpio = msg.forward_from_chat.title || msg.forward_from_chat.username || 'canal';
+                else if (msg.forward_from) canalLimpio = msg.forward_from.first_name || msg.forward_from.username || 'usuario';
+                CANALES_MOSTRADOS[idx] = canalLimpio;
     
                 const body = document.createElement('div');
                 body.className = 'msg-body';
@@ -228,18 +244,62 @@ const acciones = {
                     body.appendChild(btnDescarga);
                 }
     
-                // 🎥 VÍDEO (con descarga)
+                // 🎥 VÍDEO (con miniatura + descarga)
                 if (msg.video) {
+                    const video = msg.video;
+                    const duracion = video.duration ? Math.floor(video.duration / 60) + 'm ' + (video.duration % 60) + 's' : '?';
+                    const dimensiones = (video.width && video.height) ? video.width + 'x' + video.height : '';
+                    const pesoMB = video.file_size ? (video.file_size / 1024 / 1024).toFixed(1) + ' MB' : '?';
+                    const videoFileId = video.file_id;
+                    // Telegram puede mandar la miniatura como 'thumbnail' (nuevo) o 'thumb' (antiguo)
+                    const thumbFileId = video.thumbnail?.file_id || video.thumb?.file_id || null;
+                
+                    // 1. Miniatura del vídeo (si existe)
+                    if (thumbFileId) {
+                        const thumb = document.createElement('img');
+                        thumb.className = 'msg-foto';
+                        thumb.alt = 'Miniatura del vídeo';
+                        thumb.style.cursor = 'pointer';
+                        thumb.title = 'Clic para ampliar la miniatura';
+                        try {
+                            const tRes = await fetch(TG_PROXY_URL + '/download?file_id=' + encodeURIComponent(thumbFileId), {
+                                method: 'GET',
+                                headers: { 'Authorization': 'Bearer ' + key }
+                            });
+                            if (tRes.ok) {
+                                const tUrl = URL.createObjectURL(await tRes.blob());
+                                thumb.src = tUrl;
+                                thumb.onclick = () => {
+                                    const lb = document.getElementById('tg-lightbox');
+                                    const lbi = document.getElementById('tg-lightbox-img');
+                                    if (lb && lbi) {
+                                        lbi.src = tUrl;
+                                        lb.classList.add('active');
+                                    }
+                                };
+                            } else {
+                                thumb.alt = '⚠️ No se pudo cargar la miniatura';
+                            }
+                        } catch (e) {
+                            thumb.alt = '⚠️ Error miniatura: ' + e.message;
+                        }
+                        body.appendChild(thumb);
+                    }
+                
+                    // 2. Tarjeta de metadatos del vídeo
                     const div = document.createElement('div');
                     div.className = 'msg-media-info';
-                    div.innerHTML = '🎥 Vídeo ('+(msg.video.duration||'?')+'s)<br><small>file_id: <code>'+escapeHtml(msg.video.file_id)+'</code></small>';
+                    div.innerHTML =
+                        '🎥 <b>Vídeo</b> · ' + duracion + ' · ' + dimensiones + ' · ' + pesoMB +
+                        '<br><small>file_id: <code>' + escapeHtml(videoFileId) + '</code></small>' +
+                        (thumbFileId ? '' : '<br><small>⚠️ Telegram no envió miniatura para este vídeo.</small>');
                     body.appendChild(div);
-                    
-                    // Botón de descarga
+                
+                    // 3. Botón de descarga del vídeo completo
                     const btnDescarga = document.createElement('button');
                     btnDescarga.className = 'btn-descarga';
                     btnDescarga.innerText = '⬇️ Descargar vídeo';
-                    btnDescarga.onclick = () => descargarArchivo(msg.video.file_id, 'video', msg.date, autor);
+                    btnDescarga.onclick = () => descargarArchivo(videoFileId, 'video', msg.date, autor);
                     body.appendChild(btnDescarga);
                 }
     
@@ -296,6 +356,9 @@ const acciones = {
         const msg = update?.message;
         if (!msg) { feedback('No se encontró el mensaje.', false); return; }
         const d = extraerDatos(msg);
+
+        // Sobrescribir el canal con el valor que realmente mostró el panel
+        d.canal = CANALES_MOSTRADOS[idx] || d.canal || '';
     
         try {
             await Excel.run(async (context) => {
