@@ -232,3 +232,18 @@ button {
     cursor: pointer;
 }
 .btn-tarea:hover { background: #0b5c0b; }
+
+/* Botón de descarga */
+.btn-descarga {
+    width: auto;
+    padding: 5px 10px;
+    font-size: 11px;
+    background: #605e5c;
+    color: #fff;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    margin-top: 6px;
+    margin-right: 6px;
+}
+.btn-descarga:hover { background: #323130; }
