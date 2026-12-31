@@ -42,8 +42,8 @@ function escapeHtml(texto) {
 // Extrae los datos "limpios" de un update para la fila de Excel
 function extraerDatos(msg) {
     const tipo = msg.video ? 'vídeo' : msg.photo ? 'foto' : msg.document ? 'documento' : (msg.text||msg.caption||'').match(/https?:\/\//) ? 'enlace' : 'texto';
-    const canal = msg.forward_from_chat ? 
-    (msg.forward_from_chat.title || msg.forward_from_chat.username || '(canal anonimizado)') 
+    const canal = msg.forward_from_chat 
+    ? (msg.forward_from_chat.title || msg.forward_from_chat.username || '(canal anonimizado)') 
     : '';
     const textoRaw = msg.text || msg.caption || '';
     
@@ -84,6 +84,53 @@ function extraerDatos(msg) {
         fotoId,
         videoId
     };
+}
+
+// ⬇️ DESCARGAR ARCHIVO A CARPETA DESCARGAS
+async function descargarArchivo(fileId, tipo, timestamp, autor, nombreOriginal = null) {
+    const key = localStorage.getItem('tg_access_key') || document.getElementById('tg-access-key')?.value.trim();
+    if (!key) { feedback('⚠️ Primero guarda tu ACCESS_KEY.', false); return; }
+    
+    try {
+        // 1. Descargar el archivo desde el Worker
+        const res = await fetch(TG_PROXY_URL+'/download?file_id='+encodeURIComponent(fileId), {
+            method: 'GET',
+            headers: { 'Authorization': 'Bearer ' + key }
+        });
+        
+        if (!res.ok) throw new Error('Error al descargar: ' + res.status);
+        
+        const blob = await res.blob();
+        
+        // 2. Generar nombre de archivo
+        const fecha = new Date(timestamp * 1000);
+        const fechaStr = fecha.toISOString().slice(0,10); // YYYY-MM-DD
+        const horaStr = fecha.toTimeString().slice(0,5).replace(':', '-'); // HH-MM
+        const autorLimpio = autor.replace(/[^a-zA-Z0-9]/g, '_');
+        
+        let extension = 'bin';
+        if (tipo === 'foto') extension = 'jpg';
+        else if (tipo === 'video') extension = 'mp4';
+        else if (nombreOriginal && nombreOriginal.includes('.')) extension = nombreOriginal.split('.').pop();
+        
+        const nombreArchivo = nombreOriginal 
+            ? `${fechaStr}_${horaStr}_${autorLimpio}_${nombreOriginal}`
+            : `${fechaStr}_${horaStr}_${autorLimpio}_${tipo}.${extension}`;
+        
+        // 3. Crear enlace temporal y simular clic para descargar
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = nombreArchivo;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        
+        feedback(`✅ ${tipo} descargado: ${nombreArchivo}`, true);
+    } catch (e) {
+        feedback('❌ Error al descargar: ' + e.message, false);
+    }
 }
 
 // ====== ACCIONES ======
@@ -146,15 +193,20 @@ const acciones = {
                     body.appendChild(p);
                 }
     
+                // 📷 FOTOS (con lightbox + descarga)
                 if (msg.photo && msg.photo.length > 0) {
                     const foto = msg.photo[msg.photo.length - 1];
+                    const fileId = foto.file_id;
                     const img = document.createElement('img');
                     img.className = 'msg-foto';
                     img.alt = 'Foto de Telegram';
                     img.style.cursor = 'pointer';
                     img.title = 'Clic para ampliar';
                     try {
-                        const imgRes = await fetch(TG_PROXY_URL+'/download?file_id='+encodeURIComponent(foto.file_id), { method:'GET', headers:{ 'Authorization':'Bearer '+key } });
+                        const imgRes = await fetch(TG_PROXY_URL+'/download?file_id='+encodeURIComponent(fileId), { 
+                            method:'GET', 
+                            headers:{ 'Authorization':'Bearer '+key } 
+                        });
                         if (imgRes.ok) {
                             const blobUrl = URL.createObjectURL(await imgRes.blob());
                             img.src = blobUrl;
@@ -167,20 +219,43 @@ const acciones = {
                         } else img.alt = '⚠️ No se pudo cargar la imagen';
                     } catch (e) { img.alt = '⚠️ Error: '+e.message; }
                     body.appendChild(img);
+                    
+                    // Botón de descarga
+                    const btnDescarga = document.createElement('button');
+                    btnDescarga.className = 'btn-descarga';
+                    btnDescarga.innerText = '⬇️ Descargar foto';
+                    btnDescarga.onclick = () => descargarArchivo(fileId, 'foto', msg.date, autor);
+                    body.appendChild(btnDescarga);
                 }
     
+                // 🎥 VÍDEO (con descarga)
                 if (msg.video) {
                     const div = document.createElement('div');
                     div.className = 'msg-media-info';
                     div.innerHTML = '🎥 Vídeo ('+(msg.video.duration||'?')+'s)<br><small>file_id: <code>'+escapeHtml(msg.video.file_id)+'</code></small>';
                     body.appendChild(div);
+                    
+                    // Botón de descarga
+                    const btnDescarga = document.createElement('button');
+                    btnDescarga.className = 'btn-descarga';
+                    btnDescarga.innerText = '⬇️ Descargar vídeo';
+                    btnDescarga.onclick = () => descargarArchivo(msg.video.file_id, 'video', msg.date, autor);
+                    body.appendChild(btnDescarga);
                 }
     
+                // 📎 DOCUMENTO (con descarga)
                 if (msg.document) {
                     const div = document.createElement('div');
                     div.className = 'msg-media-info';
                     div.innerHTML = '📎 Documento: <b>'+escapeHtml(msg.document.file_name||'sin nombre')+'</b><br><small>file_id: <code>'+escapeHtml(msg.document.file_id)+'</code></small>';
                     body.appendChild(div);
+                    
+                    // Botón de descarga
+                    const btnDescarga = document.createElement('button');
+                    btnDescarga.className = 'btn-descarga';
+                    btnDescarga.innerText = '⬇️ Descargar '+(msg.document.file_name||'archivo');
+                    btnDescarga.onclick = () => descargarArchivo(msg.document.file_id, 'documento', msg.date, autor, msg.document.file_name);
+                    body.appendChild(btnDescarga);
                 }
     
                 if (msg.entities && msg.entities.length > 0 && texto) {
