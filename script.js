@@ -410,7 +410,7 @@ const acciones = {
                     cab.format.font.bold = true;
                     cab.format.fill.color = '#0078d4';
                     cab.format.font.color = '#ffffff';
-                    hoja.getColumn(0).format.columnWidth = 90; // columna Miniatura ancha
+                    hoja.getRange("A:A").format.columnWidth = 90; // columna Miniatura ancha
                     await context.sync();
                 }
     
