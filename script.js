@@ -42,7 +42,9 @@ function escapeHtml(texto) {
 // Extrae los datos "limpios" de un update para la fila de Excel
 function extraerDatos(msg) {
     const tipo = msg.video ? 'vídeo' : msg.photo ? 'foto' : msg.document ? 'documento' : (msg.text||msg.caption||'').match(/https?:\/\//) ? 'enlace' : 'texto';
-    const canal = msg.forward_from_chat ? (msg.forward_from_chat.title || msg.forward_from_chat.username || '') : '';
+    const canal = msg.forward_from_chat ? 
+    (msg.forward_from_chat.title || msg.forward_from_chat.username || '(canal anonimizado)') 
+    : '';
     const textoRaw = msg.text || msg.caption || '';
     
     // 1. Extraer TODOS los enlaces de msg.entities (incluidos text_link)
