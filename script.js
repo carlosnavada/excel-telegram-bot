@@ -43,7 +43,7 @@ function escapeHtml(texto) {
 function extraerDatos(msg) {
     const tipo = msg.video ? 'vídeo' : msg.photo ? 'foto' : msg.document ? 'documento' : (msg.text||msg.caption||'').match(/https?:\/\//) ? 'enlace' : 'texto';
     const canal = msg.forward_from_chat 
-    ? (msg.forward_from_chat.title || msg.forward_from_chat.username || '(canal anonimizado)') 
+    ? (msg.forward_from_chat.title || msg.forward_from_chat.username || 'canal') 
     : '';
     const textoRaw = msg.text || msg.caption || '';
     
