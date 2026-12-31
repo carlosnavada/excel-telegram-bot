@@ -306,30 +306,41 @@ const acciones = {
 
                 if (base64) {
                     try {
-                        let imgLeft = 3, imgTop = 0, imgWidth = 84, imgHeight = 104;
-                        try {
-                            const celdaA = hoja.getCell(filaExcel - 1, 0);
-                            const rect = celdaA.getBoundingRect();
-                            context.load(rect);
-                            await context.sync();
-                            if (rect && typeof rect.top === 'number' && !isNaN(rect.top)) {
-                                imgLeft = rect.left + 3; imgTop = rect.top + 3;
-                                imgWidth = Math.max(20, rect.width - 6); imgHeight = Math.max(20, rect.height - 6);
-                            } else {
-                                const numFilasDatos = filaExcel - 1;
-                                imgTop = 20 + (numFilasDatos - 1) * 110 + 3;
-                            }
-                        } catch (eRect) {
-                            const numFilasDatos = filaExcel - 1;
-                            imgTop = 20 + (numFilasDatos - 1) * 110 + 3;
+                        // ── CÁLCULO MANUAL DE COORDENADAS (robusto) ──
+                        // Nosotros controlamos: cabecera ~20pt, cada fila de datos = 110pt, columna A = 90pt ancho
+                        // Así evitamos los problemas de getBoundingRect() con scroll/zoom/viewport
+                        
+                        const ALTO_CABECERA = 20;      // puntos, alto aproximado de la fila 1 (cabeceras)
+                        const ALTO_FILA_DATOS = 110;   // puntos, lo que configuramos en rowHeight
+                        const MARGEN_IZQ = 3;          // puntos, margen izquierdo dentro de la celda
+                        const MARGEN_SUP = 3;          // puntos, margen superior dentro de la celda
+                        
+                        // Posición Y: cabecera + (filas de datos anteriores * alto de fila)
+                        const numFilasDatosAnteriores = filaExcel - 2; // filaExcel es 1-based, la primera fila de datos es la 2
+                        const imgTop = ALTO_CABECERA + (numFilasDatosAnteriores * ALTO_FILA_DATOS) + MARGEN_SUP;
+                        const imgLeft = MARGEN_IZQ;
+                        const imgWidth = 84;   // 90 (ancho columna) - 6 (márgenes)
+                        const imgHeight = 104; // 110 (alto fila) - 6 (márgenes)
+                        
+                        console.log('📐 Coordenadas calculadas:', { imgLeft, imgTop, imgWidth, imgHeight, filaExcel });
+                        
+                        // Validación de seguridad: si las coordenadas son sospechosas, abortar
+                        if (imgTop > 10000 || imgTop < 0) {
+                            throw new Error('Coordenadas Y sospechosas: ' + imgTop);
                         }
+                        
                         const imagen = hoja.shapes.addImage(base64, imgLeft, imgTop, imgWidth, imgHeight);
-                        imagen.name = 'tg_'+idx+'_'+Date.now();
+                        imagen.name = 'tg_' + idx + '_' + Date.now();
+                        // Opcional: hacer que la imagen se mueva y redimensione con la celda
+                        imagen.placement = Excel.ShapePlacement.moveAndSize;
                         await context.sync();
-                        feedback('✅ Tarea añadida + miniatura incrustada (fila '+filaExcel+').', true);
+                        console.log('✅ Imagen incrustada en fila', filaExcel, 'coordenadas:', imgLeft, imgTop);
+                        feedback('✅ Tarea añadida + miniatura incrustada (fila ' + filaExcel + ').', true);
                     } catch (eImg) {
-                        feedback('✅ Tarea añadida (fila '+filaExcel+'), pero no se pudo incrustar la imagen: '+eImg.message, false);
+                        console.error('❌ Error al incrustar imagen:', eImg.message);
+                        feedback('✅ Tarea añadida (fila ' + filaExcel + '), pero no se pudo incrustar la imagen: ' + eImg.message, false);
                     }
+
                 } else {
                     feedback('✅ Tarea añadida a '+HOJA_TELEGRAM+' (fila '+filaExcel+'). Sin imagen.', true);
                 }
