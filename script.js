@@ -365,130 +365,143 @@ const acciones = {
     },
 
     // ➕ CONVERTIR EN TAREA (escribe en la hoja Telegram_Historial)
-    convertirEnTarea: async (idx) => {
-        const update = ULTIMOS_UPDATES[idx];
-        const msg = update?.message;
-        if (!msg) { feedback('No se encontró el mensaje.', false); return; }
-        const d = extraerDatos(msg);
-        d.canal = CANALES_MOSTRADOS[idx] || d.canal || '';
-    
-        // Decidir qué imagen incrustar: foto > thumbnail de vídeo
-        let imgFileId = '';
-        if (msg.photo && msg.photo.length) imgFileId = msg.photo[msg.photo.length - 1].file_id;
-        else if (msg.video && (msg.video.thumbnail?.file_id || msg.video.thumb?.file_id))
-            imgFileId = msg.video.thumbnail?.file_id || msg.video.thumb?.file_id;
-    
-        const key = localStorage.getItem('tg_access_key') || document.getElementById('tg-access-key')?.value.trim();
-    
-        // Descargar y convertir la imagen a base64 (si la hay)
-        let base64 = '';
-        if (imgFileId && key) {
-            try {
-                const res = await fetch(TG_PROXY_URL + '/download?file_id=' + encodeURIComponent(imgFileId), {
-                    method: 'GET',
-                    headers: { 'Authorization': 'Bearer ' + key }
-                });
-                if (res.ok) base64 = await blobToBase64(await res.blob());
-            } catch (e) {
-                console.warn('No se pudo preparar la miniatura:', e.message);
-            }
-        }
-    
+convertirEnTarea: async (idx) => {
+    const update = ULTIMOS_UPDATES[idx];
+    const msg = update?.message;
+    if (!msg) { feedback('No se encontró el mensaje.', false); return; }
+    const d = extraerDatos(msg);
+    d.canal = CANALES_MOSTRADOS[idx] || d.canal || '';
+
+    // Decidir qué imagen incrustar: foto > thumbnail de vídeo
+    let imgFileId = '';
+    if (msg.photo && msg.photo.length) imgFileId = msg.photo[msg.photo.length - 1].file_id;
+    else if (msg.video && (msg.video.thumbnail?.file_id || msg.video.thumb?.file_id))
+        imgFileId = msg.video.thumbnail?.file_id || msg.video.thumb?.file_id;
+
+    const key = localStorage.getItem('tg_access_key') || document.getElementById('tg-access-key')?.value.trim();
+
+    // Descargar y convertir la imagen a base64 (si la hay)
+    let base64 = '';
+    if (imgFileId && key) {
         try {
-            await Excel.run(async (context) => {
-                const hojas = context.workbook.worksheets;
-                hojas.load('items/name');
+            const res = await fetch(TG_PROXY_URL + '/download?file_id=' + encodeURIComponent(imgFileId), {
+                method: 'GET',
+                headers: { 'Authorization': 'Bearer ' + key }
+            });
+            if (res.ok) {
+                const blob = await res.blob();
+                base64 = await blobToBase64(blob);
+                console.log('🖼️ Imagen preparada, base64 length:', base64.length);
+            } else {
+                console.warn('⚠️ No se pudo descargar la miniatura:', res.status);
+            }
+        } catch (e) {
+            console.warn('⚠️ Error al preparar miniatura:', e.message);
+        }
+    }
+
+    try {
+        await Excel.run(async (context) => {
+            const hojas = context.workbook.worksheets;
+            hojas.load('items/name');
+            await context.sync();
+
+            let hoja = hojas.items.find(h => h.name === HOJA_TELEGRAM);
+
+            // Crear hoja + cabeceras si no existe
+            if (!hoja) {
+                hoja = hojas.add(HOJA_TELEGRAM);
+                const cab = hoja.getRange('A1:K1');
+                cab.values = [COLUMNAS_TELEGRAM];
+                cab.format.font.bold = true;
+                cab.format.fill.color = '#0078d4';
+                cab.format.font.color = '#ffffff';
+                hoja.getRange('A:A').format.columnWidth = 90;
                 await context.sync();
-    
-                let hoja = hojas.items.find(h => h.name === HOJA_TELEGRAM);
-    
-                // Crear hoja + cabeceras si no existe
-                if (!hoja) {
-                    hoja = hojas.add(HOJA_TELEGRAM);
-                    const cab = hoja.getRange('A1:K1');
-                    cab.values = [COLUMNAS_TELEGRAM];
-                    cab.format.font.bold = true;
-                    cab.format.fill.color = '#0078d4';
-                    cab.format.font.color = '#ffffff';
-                    hoja.getRange("A:A").format.columnWidth = 90; // columna Miniatura ancha
-                    await context.sync();
-                }
-    
-                // Fila destino (1-based)
-                const usado = hoja.getUsedRange();
-                usado.load('rowCount');
-                await context.sync();
-                const filaExcel = usado.rowCount + 1;
-    
-                // Escribir datos (la celda A queda vacía: ahí irá la imagen)
-                const datosRango = hoja.getRange(`A${filaExcel}:K${filaExcel}`);
-                datosRango.values = [[
-                    '', d.fecha, d.hora, d.autor, d.canal, d.tipo,
-                    d.texto, d.enlace, d.fotoId, d.videoId, ''
-                ]];
-    
-                // Ajustar alto de fila para que quepa la miniatura
-                hoja.getRange(`A${filaExcel}`).getRow().format.rowHeight = 110;
-                await context.sync();
-    
-                // Incrustar la imagen encima de la celda A
-                if (base64) {
+            }
+
+            // Fila destino (1-based)
+            const usado = hoja.getUsedRange();
+            usado.load('rowCount');
+            await context.sync();
+            const filaExcel = usado.rowCount + 1;
+
+            // Escribir datos (celda A queda vacía: ahí irá la imagen)
+            const datosRango = hoja.getRange(`A${filaExcel}:K${filaExcel}`);
+            datosRango.values = [[
+                '', d.fecha, d.hora, d.autor, d.canal, d.tipo,
+                d.texto, d.enlace, d.fotoId, d.videoId, ''
+            ]];
+
+            // Ajustar alto de fila para que quepa la miniatura
+            hoja.getRange(`A${filaExcel}`).getRow().format.rowHeight = 110;
+            await context.sync();
+
+            // ── INCRUSTAR IMAGEN ──
+            if (base64) {
+                try {
+                    // Método robusto: calcular coordenadas manualmente
+                    // Columna A = 90px de ancho, fila = 110px de alto
+                    // Necesitamos la posición Y de la fila.
+                    // Usamos getBoundingRect si está disponible, si no, fallback.
+                    let imgLeft = 3, imgTop = 0, imgWidth = 84, imgHeight = 104;
+
                     try {
                         const celdaA = hoja.getCell(filaExcel - 1, 0);
                         const rect = celdaA.getBoundingRect();
-                        rect.load(['left', 'top', 'width', 'height']);
+                        context.load(rect);
                         await context.sync();
-    
-                        const imagen = hoja.shapes.addImage(
-                            base64,
-                            rect.left + 2,
-                            rect.top + 2,
-                            Math.max(20, rect.width - 4),
-                            Math.max(20, rect.height - 4)
-                        );
-                        imagen.name = `tg_${idx}_${Date.now()}`;
-                        await context.sync();
-                    } catch (eImg) {
-                        console.warn('No se pudo incrustar la imagen:', eImg.message);
+                        if (rect && typeof rect.top === 'number' && !isNaN(rect.top)) {
+                            imgLeft = rect.left + 3;
+                            imgTop = rect.top + 3;
+                            imgWidth = Math.max(20, rect.width - 6);
+                            imgHeight = Math.max(20, rect.height - 6);
+                            console.log('📐 Coordenadas celda:', rect.left, rect.top, rect.width, rect.height);
+                        } else {
+                            // Fallback: calcular posición Y aproximada
+                            // Fila 1 = cabecera (~20px), cada fila de datos = 110px
+                            const numFilasDatos = filaExcel - 1;
+                            imgTop = 20 + (numFilasDatos - 1) * 110 + 3;
+                            imgLeft = 3;
+                            imgWidth = 84;
+                            imgHeight = 104;
+                            console.log('📐 Usando coordenadas fallback, imgTop:', imgTop);
+                        }
+                    } catch (eRect) {
+                        // getBoundingRect no disponible → fallback
+                        const numFilasDatos = filaExcel - 1;
+                        imgTop = 20 + (numFilasDatos - 1) * 110 + 3;
+                        imgLeft = 3;
+                        imgWidth = 84;
+                        imgHeight = 104;
+                        console.log('📐 getBoundingRect no disponible, fallback imgTop:', imgTop);
                     }
+
+                    const imagen = hoja.shapes.addImage(
+                        base64,
+                        imgLeft,
+                        imgTop,
+                        imgWidth,
+                        imgHeight
+                    );
+                    imagen.name = 'tg_' + idx + '_' + Date.now();
+                    await context.sync();
+                    console.log('✅ Imagen incrustada en fila', filaExcel);
+                    feedback('✅ Tarea añadida + miniatura incrustada (fila ' + filaExcel + ').', true);
+
+                } catch (eImg) {
+                    console.error('❌ Error al incrustar imagen:', eImg.message);
+                    feedback('✅ Tarea añadida (fila ' + filaExcel + '), pero no se pudo incrustar la imagen: ' + eImg.message, false);
                 }
-    
-                feedback(`✅ Tarea añadida a '${HOJA_TELEGRAM}' (fila ${filaExcel})${base64 ? ' + miniatura' : ''}.`, true);
-            });
-        } catch (e) {
-            feedback('❌ Error al convertir: ' + e.message, false);
-            console.error('Error convertirEnTarea:', e);
-        }
-    },
-    
-    enviarTelegram: async () => {
-        const key = localStorage.getItem('tg_access_key') || document.getElementById('tg-access-key')?.value.trim();
-        const input = document.getElementById('tg-envio');
-        const out = document.getElementById('telegram-resultados');
-        const texto = input.value.trim();
-        if (!key) { out.innerHTML = '<div class="msg-aviso">⚠️ Primero guarda tu ACCESS_KEY.</div>'; return; }
-        if (!texto) { out.innerHTML = '<div class="msg-aviso">⚠️ Escribe un mensaje.</div>'; return; }
-        out.innerHTML = '<div class="msg-cargando">⏳ Enviando...</div>';
-        try {
-            const r1 = await fetch(TG_PROXY_URL, { method:'POST', headers:getAuthHeaders(), body: JSON.stringify({ method:'getUpdates', params:{} }) });
-            const j1 = await r1.json();
-            let chatId = null;
-            if (j1.ok && j1.result && j1.result.length>0) chatId = j1.result[j1.result.length-1].message?.chat?.id;
-            if (!chatId) { out.innerHTML = `<div class="msg-aviso">⚠️ No hay chat activo.<br><br>💡 Abre Telegram, busca <b>${TG_BOT_USERNAME}</b> y envíale un mensaje primero.</div>`; return; }
-            const r2 = await fetch(TG_PROXY_URL, { method:'POST', headers:getAuthHeaders(), body: JSON.stringify({ method:'sendMessage', params:{ chat_id: chatId, text: texto } }) });
-            const j2 = await r2.json();
-            if (j2.ok) { out.innerHTML = `<div class="msg-ok">✅ Mensaje enviado al chat ${chatId}:\n"${escapeHtml(texto)}"</div>`; input.value=''; }
-            else out.innerHTML = `<div class="msg-error">❌ Error al enviar:<br><pre>${escapeHtml(JSON.stringify(j2,null,2))}</pre></div>`;
-        } catch (e) { out.innerHTML = `<div class="msg-error">❌ Error: ${escapeHtml(e.message)}</div>`; }
-    },
-
-    limpiarTelegram: () => {
-        document.getElementById('telegram-resultados').innerHTML = '<div class="msg-aviso">⏳ Sin datos aún. Pulsa "Cargar mensajes".</div>';
-        document.getElementById('tg-envio').value = '';
-        ULTIMOS_UPDATES = [];
+            } else {
+                feedback('✅ Tarea añadida a ' + HOJA_TELEGRAM + ' (fila ' + filaExcel + '). Sin imagen.', true);
+            }
+        });
+    } catch (e) {
+        feedback('❌ Error al convertir: ' + e.message, false);
+        console.error('Error convertirEnTarea:', e);
     }
-};
-
+},
 // ====== UTILIDAD ======
 function feedback(msg, ok) {
     const s = document.getElementById('estado');
