@@ -45,13 +45,13 @@ async function resizeImageToThumbnail(blob) {
         const img = new Image();
         img.onload = () => {
             const canvas = document.createElement('canvas');
-            canvas.width = 80;
-            canvas.height = 80;
+            canvas.width = 100;
+            canvas.height = 100;
             const ctx = canvas.getContext('2d');
             // Mantener proporción y centrar
-            const scale = Math.min(80 / img.width, 60 / img.height);
-            const x = (80 - img.width * scale) / 2;
-            const y = (80 - img.height * scale) / 2;
+            const scale = Math.min(100 / img.width, 100 / img.height);
+            const x = (100 - img.width * scale) / 2;
+            const y = (100 - img.height * scale) / 2;
             ctx.drawImage(img, x, y, img.width * scale, img.height * scale);
             // Convertir a base64 (sin prefijo)
             const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
@@ -319,7 +319,7 @@ const acciones = {
                     cab.format.font.bold = true;
                     cab.format.fill.color = '#0078d4';
                     cab.format.font.color = '#ffffff';
-                    hoja.getRange('A:A').format.columnWidth = 100;
+                    hoja.getRange('A:A').format.columnWidth = 120;
                     await context.sync();
                 }
                 const usado = hoja.getUsedRange();
@@ -328,42 +328,55 @@ const acciones = {
                 const filaExcel = usado.rowCount + 1;
                 const datosRango = hoja.getRange(`A${filaExcel}:K${filaExcel}`);
                 datosRango.values = [[ '', d.fecha, d.hora, d.autor, d.canal, d.tipo, d.texto, d.enlace, d.fotoId, d.videoId, '' ]];
-                hoja.getRange(`A${filaExcel}`).getRow().format.rowHeight = 110;
+                hoja.getRange(`A${filaExcel}`).getRow().format.rowHeight = 120;
                 await context.sync();
 
                 if (base64) {
                     try {
-                        // ── CÁLCULO MANUAL DE COORDENADAS (robusto) ──
-                        // Nosotros controlamos: cabecera ~20pt, cada fila de datos = 110pt, columna A = 90pt ancho
-                        // Así evitamos los problemas de getBoundingRect() con scroll/zoom/viewport
+                        // ── MÉTODO HÍBRIDO: getBoundingRect con fallback mejorado ──
+                        let imgLeft = 2, imgTop = 20, imgWidth = 100, imgHeight = 100;
                         
-                        const ALTO_CABECERA = 15;  // Alto real de la cabecera en Excel (valor por defecto)
-                        const ALTO_FILA_DATOS = 110;
-                        const MARGEN_IZQ = 2;
-                        const MARGEN_SUP = 5;
-                        
-                        const numFilasDatosAnteriores = filaExcel - 2;
-                        const imgTop = ALTO_CABECERA + (numFilasDatosAnteriores * ALTO_FILA_DATOS) + MARGEN_SUP;
-                        const imgLeft = MARGEN_IZQ;
-                        const imgWidth = 80;   // Más grande para que sea visible
-                        const imgHeight = 80;
-                        
-                        console.log('📐 Coordenadas:', { filaExcel, imgTop, imgWidth, imgHeight });
-                        
-                        // Validación de seguridad: si las coordenadas son sospechosas, abortar
-                        if (imgTop > 10000 || imgTop < 0) {
-                            throw new Error('Coordenadas Y sospechosas: ' + imgTop);
+                        try {
+                            // Intentar obtener coordenadas reales de la celda
+                            const celdaA = hoja.getCell(filaExcel - 1, 0);
+                            const rect = celdaA.getBoundingRect();
+                            context.load(rect);
+                            await context.sync();
+                            
+                            if (rect && typeof rect.top === 'number' && !isNaN(rect.top) && rect.top > 0) {
+                                // Coordenadas reales disponibles
+                                imgLeft = rect.left + 2;
+                                imgTop = rect.top + 2;
+                                imgWidth = Math.max(40, rect.width - 4);
+                                imgHeight = Math.max(40, rect.height - 4);
+                                console.log('📐 Coordenadas reales:', { left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+                            } else {
+                                throw new Error('Coordenadas inválidas');
+                            }
+                        } catch (eRect) {
+                            // Fallback: cálculo manual más preciso
+                            // Fila 1 (cabecera) ≈ 20pt, cada fila de datos = 120pt
+                            const ALTO_CABECERA = 20;
+                            const ALTO_FILA_DATOS = 120;
+                            const numFilasDatosAnteriores = filaExcel - 2; // filaExcel=2 → 0 filas anteriores
+                            imgTop = ALTO_CABECERA + (numFilasDatosAnteriores * ALTO_FILA_DATOS) + 2;
+                            imgLeft = 2;
+                            imgWidth = 100;
+                            imgHeight = 100;
+                            console.log('📐 Fallback manual:', { filaExcel, numFilasDatosAnteriores, imgTop });
                         }
                         
+                        console.log('🎯 Coordenadas finales:', { imgLeft, imgTop, imgWidth, imgHeight });
+                        
                         const imagen = hoja.shapes.addImage(base64, imgLeft, imgTop, imgWidth, imgHeight);
-                        imagen.name = 'tg_' + idx + '_' + Date.now();                        
+                        imagen.name = 'tg_' + idx + '_' + Date.now();
                         await context.sync();
-                        console.log('✅ Imagen incrustada en fila', filaExcel, 'coordenadas:', imgLeft, imgTop);
+                        console.log('✅ Imagen incrustada en fila', filaExcel);
                         feedback('✅ Tarea añadida + miniatura incrustada (fila ' + filaExcel + ').', true);
                     } catch (eImg) {
                         console.error('❌ Error al incrustar imagen:', eImg.message);
                         feedback('✅ Tarea añadida (fila ' + filaExcel + '), pero no se pudo incrustar la imagen: ' + eImg.message, false);
-                    }
+                    }            
 
                 } else {
                     feedback('✅ Tarea añadida a '+HOJA_TELEGRAM+' (fila '+filaExcel+'). Sin imagen.', true);
