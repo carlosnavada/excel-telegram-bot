@@ -45,13 +45,13 @@ async function resizeImageToThumbnail(blob) {
         const img = new Image();
         img.onload = () => {
             const canvas = document.createElement('canvas');
-            canvas.width = 60;
-            canvas.height = 60;
+            canvas.width = 80;
+            canvas.height = 80;
             const ctx = canvas.getContext('2d');
             // Mantener proporción y centrar
-            const scale = Math.min(60 / img.width, 60 / img.height);
-            const x = (60 - img.width * scale) / 2;
-            const y = (60 - img.height * scale) / 2;
+            const scale = Math.min(80 / img.width, 60 / img.height);
+            const x = (80 - img.width * scale) / 2;
+            const y = (80 - img.height * scale) / 2;
             ctx.drawImage(img, x, y, img.width * scale, img.height * scale);
             // Convertir a base64 (sin prefijo)
             const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
@@ -319,7 +319,7 @@ const acciones = {
                     cab.format.font.bold = true;
                     cab.format.fill.color = '#0078d4';
                     cab.format.font.color = '#ffffff';
-                    hoja.getRange('A:A').format.columnWidth = 90;
+                    hoja.getRange('A:A').format.columnWidth = 100;
                     await context.sync();
                 }
                 const usado = hoja.getUsedRange();
@@ -337,19 +337,18 @@ const acciones = {
                         // Nosotros controlamos: cabecera ~20pt, cada fila de datos = 110pt, columna A = 90pt ancho
                         // Así evitamos los problemas de getBoundingRect() con scroll/zoom/viewport
                         
-                        const ALTO_CABECERA = 20;      // puntos, alto aproximado de la fila 1 (cabeceras)
-                        const ALTO_FILA_DATOS = 110;   // puntos, lo que configuramos en rowHeight
-                        const MARGEN_IZQ = 3;          // puntos, margen izquierdo dentro de la celda
-                        const MARGEN_SUP = 3;          // puntos, margen superior dentro de la celda
+                        const ALTO_CABECERA = 15;  // Alto real de la cabecera en Excel (valor por defecto)
+                        const ALTO_FILA_DATOS = 110;
+                        const MARGEN_IZQ = 2;
+                        const MARGEN_SUP = 5;
                         
-                        // Posición Y: cabecera + (filas de datos anteriores * alto de fila)
-                        const numFilasDatosAnteriores = filaExcel - 2; // filaExcel es 1-based, la primera fila de datos es la 2
+                        const numFilasDatosAnteriores = filaExcel - 2;
                         const imgTop = ALTO_CABECERA + (numFilasDatosAnteriores * ALTO_FILA_DATOS) + MARGEN_SUP;
                         const imgLeft = MARGEN_IZQ;
-                        const imgWidth = 60;   // Más pequeña para que quepa bien
-                        const imgHeight = 60;  // Cuadrada, tipo miniatura
+                        const imgWidth = 80;   // Más grande para que sea visible
+                        const imgHeight = 80;
                         
-                        console.log('📐 Coordenadas calculadas:', { imgLeft, imgTop, imgWidth, imgHeight, filaExcel });
+                        console.log('📐 Coordenadas:', { filaExcel, imgTop, imgWidth, imgHeight });
                         
                         // Validación de seguridad: si las coordenadas son sospechosas, abortar
                         if (imgTop > 10000 || imgTop < 0) {
