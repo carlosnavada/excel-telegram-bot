@@ -330,9 +330,7 @@ const acciones = {
                         }
                         
                         const imagen = hoja.shapes.addImage(base64, imgLeft, imgTop, imgWidth, imgHeight);
-                        imagen.name = 'tg_' + idx + '_' + Date.now();
-                        // Opcional: hacer que la imagen se mueva y redimensione con la celda
-                        imagen.placement = Excel.ShapePlacement.moveAndSize;
+                        imagen.name = 'tg_' + idx + '_' + Date.now();                        
                         await context.sync();
                         console.log('✅ Imagen incrustada en fila', filaExcel, 'coordenadas:', imgLeft, imgTop);
                         feedback('✅ Tarea añadida + miniatura incrustada (fila ' + filaExcel + ').', true);
