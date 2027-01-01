@@ -39,6 +39,28 @@ function blobToBase64(blob) {
         reader.readAsDataURL(blob);
     });
 }
+// Redimensiona una imagen a 60x60 píxeles usando canvas
+async function resizeImageToThumbnail(blob) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 60;
+            canvas.height = 60;
+            const ctx = canvas.getContext('2d');
+            // Mantener proporción y centrar
+            const scale = Math.min(60 / img.width, 60 / img.height);
+            const x = (60 - img.width * scale) / 2;
+            const y = (60 - img.height * scale) / 2;
+            ctx.drawImage(img, x, y, img.width * scale, img.height * scale);
+            // Convertir a base64 (sin prefijo)
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+            resolve(dataUrl.split(',')[1]);
+        };
+        img.onerror = reject;
+        img.src = URL.createObjectURL(blob);
+    });
+}
 function extraerDatos(msg) {
     const tipo = msg.video ? 'vídeo' : msg.photo ? 'foto' : msg.document ? 'documento' : (msg.text||msg.caption||'').match(/https?:\/\//) ? 'enlace' : 'texto';
     const canal = msg.forward_from_chat ? (msg.forward_from_chat.title || msg.forward_from_chat.username || 'canal') : '';
@@ -275,7 +297,12 @@ const acciones = {
         if (imgFileId && key) {
             try {
                 const res = await fetch(TG_PROXY_URL+'/download?file_id='+encodeURIComponent(imgFileId), { method:'GET', headers:{ 'Authorization':'Bearer '+key } });
-                if (res.ok) base64 = await blobToBase64(await res.blob());
+                if (res.ok) {
+                    const blob = await res.blob();
+                    // Redimensionar a 60x60 antes de convertir a base64
+                    base64 = await resizeImageToThumbnail(blob);
+                    console.log('🖼️ Miniatura redimensionada a 60x60, base64 length:', base64.length);
+                }
             } catch (e) { console.warn('No se pudo preparar la miniatura:', e.message); }
         }
 
