@@ -319,8 +319,8 @@ const acciones = {
                         const numFilasDatosAnteriores = filaExcel - 2; // filaExcel es 1-based, la primera fila de datos es la 2
                         const imgTop = ALTO_CABECERA + (numFilasDatosAnteriores * ALTO_FILA_DATOS) + MARGEN_SUP;
                         const imgLeft = MARGEN_IZQ;
-                        const imgWidth = 84;   // 90 (ancho columna) - 6 (márgenes)
-                        const imgHeight = 104; // 110 (alto fila) - 6 (márgenes)
+                        const imgWidth = 60;   // Más pequeña para que quepa bien
+                        const imgHeight = 60;  // Cuadrada, tipo miniatura
                         
                         console.log('📐 Coordenadas calculadas:', { imgLeft, imgTop, imgWidth, imgHeight, filaExcel });
                         
