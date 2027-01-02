@@ -333,35 +333,36 @@ const acciones = {
 
                 if (base64) {
                     try {
-                        const celdaA = hoja.getCell(filaExcel - 1, 0);
-                        const soloBase64 = base64.split(',')[1];   // shapes quiere SOLO el base64, sin prefijo
+                        const celdaA = hoja.getCell(filaExcel - 1, 0); // 0-based
                 
-                        // getBoundingRect: los valores llegan tras sync(), SIN usar .load()
-                        const rect = celdaA.getBoundingRect();
-                        await context.sync();
+                        // Intentar Range.addImage() (API moderna, canal Beta)
+                        if (typeof celdaA.addImage === 'function') {
+                            // addImage() espera el base64 SIN prefijo "data:image/..."
+                            const soloBase64 = base64.split(',')[1];
+                            celdaA.addImage(soloBase64);
+                            await context.sync();
+                            feedback('✅ Miniatura incrustada en A' + filaExcel + ' (Range.addImage).', true);
+                        } else {
+                            // Fallback: shapes.addImage con coordenadas manuales
+                            const soloBase64 = base64.split(',')[1];
+                            const ALTO_CABECERA = 20;
+                            const ALTO_FILA = 120;
+                            const imgTop = ALTO_CABECERA + ((filaExcel - 2) * ALTO_FILA) + 2;
+                            const imgLeft = 2;
+                            const imgWidth = 116;
+                            const imgHeight = 116;
                 
-                        const img = hoja.shapes.addImage(
-                            soloBase64,
-                            rect.left + 2,
-                            rect.top + 2,
-                            Math.max(40, rect.width - 4),
-                            Math.max(40, rect.height - 4)
-                        );
-                        img.name = 'tg_' + idx + '_' + Date.now();
-                        await context.sync();
-                
-                        feedback('✅ Miniatura en A' + filaExcel + ' | top=' + Math.round(rect.top) +
-                                 ' left=' + Math.round(rect.left) + ' w=' + Math.round(rect.width), true);
+                            const img = hoja.shapes.addImage(soloBase64, imgLeft, imgTop, imgWidth, imgHeight);
+                            img.name = 'tg_' + idx + '_' + Date.now();
+                            await context.sync();
+                            feedback('✅ Miniatura incrustada (fallback shapes). Fila ' + filaExcel + ' top=' + imgTop, true);
+                        }
                     } catch (eImg) {
                         feedback('❌ No se pudo incrustar: ' + eImg.message, false);
                     }
                 } else {
                     feedback('✅ Tarea añadida (fila ' + filaExcel + '). Sin imagen.', true);
                 }
-            });
-        } catch (e) { feedback('❌ Error al convertir: '+e.message, false); }
-    },
-
     enviarTelegram: async () => {
         const key = localStorage.getItem('tg_access_key') || document.getElementById('tg-access-key')?.value.trim();
         const input = document.getElementById('tg-envio');
