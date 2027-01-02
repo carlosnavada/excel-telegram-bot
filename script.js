@@ -41,6 +41,7 @@ function blobToBase64(blob) {
 }
 // Redimensiona una imagen a 60x60 píxeles usando canvas
 // Redimensiona una imagen a 100x100 píxeles usando canvas
+// Redimensiona la imagen a 100x100 y devuelve el DATA URL COMPLETO
 async function resizeImageToThumbnail(blob) {
     return new Promise((resolve, reject) => {
         const img = new Image();
@@ -48,13 +49,13 @@ async function resizeImageToThumbnail(blob) {
             const canvas = document.createElement('canvas');
             canvas.width = 100;
             canvas.height = 100;
-            const ctx = canvas.getContext('2d');   // ← ESTA LÍNEA SÍ VA
+            const ctx = canvas.getContext('2d');
             const scale = Math.min(100 / img.width, 100 / img.height);
             const x = (100 - img.width * scale) / 2;
             const y = (100 - img.height * scale) / 2;
             ctx.drawImage(img, x, y, img.width * scale, img.height * scale);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-            resolve(dataUrl.split(',')[1]);
+            // ⬇️ Devolvemos el data URL COMPLETO (con "data:image/jpeg;base64,")
+            resolve(canvas.toDataURL('image/jpeg', 0.8));
         };
         img.onerror = reject;
         img.src = URL.createObjectURL(blob);
@@ -332,20 +333,21 @@ const acciones = {
 
                 if (base64) {
                     try {
-                        const celdaA = hoja.getCell(filaExcel - 1, 0); // 0-based → fila de datos
+                        const celdaA = hoja.getCell(filaExcel - 1, 0);
                 
-                        // ── MÉTODO 1 (moderno): incrustar DENTRO de la celda, sin coordenadas ──
                         if (typeof celdaA.addImage === 'function') {
+                            // cell.addImage QUIERE el data URL COMPLETO
                             celdaA.addImage(base64);
                             await context.sync();
                             feedback('✅ Tarea + miniatura incrustada en celda A' + filaExcel + ' (método celda).', true);
                         } else {
-                            // ── MÉTODO 2 (fallback): shapes.addImage con boundingRect fiable ──
+                            // shapes.addImage QUIERE solo el base64 SIN prefijo
+                            const soloBase64 = base64.split(',')[1];
                             const rect = celdaA.getBoundingRect();
                             rect.load('left,top,width,height');
                             await context.sync();
                             const img = hoja.shapes.addImage(
-                                base64,
+                                soloBase64,
                                 rect.left + 2,
                                 rect.top + 2,
                                 Math.max(40, rect.width - 4),
@@ -353,13 +355,10 @@ const acciones = {
                             );
                             img.name = 'tg_' + idx + '_' + Date.now();
                             await context.sync();
-                            // Mostrar coords en el feedback para diagnosticar sin F12
-                            feedback('✅ Tarea + miniatura (fallback). Fila ' + filaExcel +
-                                     ' | top=' + Math.round(rect.top) + ' left=' + Math.round(rect.left) +
-                                     ' w=' + Math.round(rect.width), true);
+                            feedback('✅ Tarea + miniatura (fallback shapes). Fila ' + filaExcel, true);
                         }
                     } catch (eImg) {
-                        feedback('❌ No se pudo incrustar la imagen: ' + eImg.message, false);
+                        feedback('❌ No se pudo incrustar: ' + eImg.message, false);
                     }
                 } else {
                     feedback('✅ Tarea añadida (fila ' + filaExcel + '). Sin imagen.', true);
