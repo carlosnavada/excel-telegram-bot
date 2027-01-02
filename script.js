@@ -47,12 +47,12 @@ async function resizeImageToThumbnail(blob) {
         const img = new Image();
         img.onload = () => {
             const canvas = document.createElement('canvas');
-            canvas.width = 200;  // ← Más grande
-            canvas.height = 200; // ← Más grande
+            canvas.width = 110;  // ← Más grande
+            canvas.height = 110; // ← Más grande
             const ctx = canvas.getContext('2d');
-            const scale = Math.min(200 / img.width, 200 / img.height);
-            const x = (200 - img.width * scale) / 2;
-            const y = (200 - img.height * scale) / 2;
+            const scale = Math.min(110 / img.width, 110 / img.height);
+            const x = (110 - img.width * scale) / 2;
+            const y = (110 - img.height * scale) / 2;
             ctx.drawImage(img, x, y, img.width * scale, img.height * scale);
             resolve(canvas.toDataURL('image/jpeg', 0.9)); // Calidad 0.9
         };
@@ -331,33 +331,28 @@ const acciones = {
 
                 if (base64) {
                     try {
-                        // base64 viene como data URL completo: "data:image/jpeg;base64,..."
-                        // La función IMAGE() de Excel 365 lo acepta tal cual.
-                        // Tercer argumento 1 = "ajustar a la celda" (fit) → no invade contiguas.
-                        const safeUrl = base64.replace(/"/g, '""');
+                        const soloBase64 = base64.split(',')[1]; // base64 puro, sin prefijo
+                
+                        // ── COORDENADAS ABSOLUTAS DE LA CELDA (API estable) ──
                         const celdaA = hoja.getCell(filaExcel - 1, 0);
-                        celdaA.formulas = [[`=IMAGE("${safeUrl}","Miniatura Telegram",1)`]];
+                        celdaA.load(["top", "left", "width", "height"]);
                         await context.sync();
-                        feedback('✅ Imagen incrustada en A' + filaExcel + ' (función IMAGE).', true);
+                
+                        // Margen interior de 4 puntos
+                        const pad = 4;
+                        const imgLeft = celdaA.left + pad;
+                        const imgTop = celdaA.top + pad;
+                        const imgWidth = Math.max(20, celdaA.width - pad * 2);
+                        const imgHeight = Math.max(20, celdaA.height - pad * 2);
+                
+                        // ── INCUSTAR con addImage (método CORRECTO) ──
+                        const img = hoja.shapes.addImage(soloBase64, imgLeft, imgTop, imgWidth, imgHeight);
+                        img.name = 'tg_' + idx + '_' + Date.now();
+                        await context.sync();
+                
+                        feedback('✅ Miniatura en A' + filaExcel + ' | celda: ' + Math.round(celdaA.width) + 'x' + Math.round(celdaA.height) + 'pt', true);
                     } catch (eImg) {
-                        // Fallback si la función IMAGE no estuviera disponible
-                        try {
-                            const soloBase64 = base64.split(',')[1];
-                            const celdaA = hoja.getCell(filaExcel - 1, 0);
-                            celdaA.load(["top","left","width","height"]);
-                            await context.sync();
-                            const pad = 4;
-                            const img = hoja.shapes.addPicture(soloBase64);
-                            img.left = celdaA.left + pad;
-                            img.top = celdaA.top + pad;
-                            img.width = Math.max(10, celdaA.width - pad*2);
-                            img.height = Math.max(10, celdaA.height - pad*2);
-                            img.name = 'tg_' + idx + '_' + Date.now();
-                            await context.sync();
-                            feedback('✅ Imagen incrustada (fallback addPicture). Fila ' + filaExcel, true);
-                        } catch (e2) {
-                            feedback('❌ No se pudo incrustar: ' + e2.message, false);
-                        }
+                        feedback('❌ No se pudo incrustar: ' + eImg.message, false);
                     }
                 } else {
                     feedback('✅ Tarea añadida (fila ' + filaExcel + '). Sin imagen.', true);
