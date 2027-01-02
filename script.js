@@ -334,29 +334,24 @@ const acciones = {
                 if (base64) {
                     try {
                         const celdaA = hoja.getCell(filaExcel - 1, 0);
+                        const soloBase64 = base64.split(',')[1];   // shapes quiere SOLO el base64, sin prefijo
                 
-                        if (typeof celdaA.addImage === 'function') {
-                            // cell.addImage QUIERE el data URL COMPLETO
-                            celdaA.addImage(base64);
-                            await context.sync();
-                            feedback('✅ Tarea + miniatura incrustada en celda A' + filaExcel + ' (método celda).', true);
-                        } else {
-                            // shapes.addImage QUIERE solo el base64 SIN prefijo
-                            const soloBase64 = base64.split(',')[1];
-                            const rect = celdaA.getBoundingRect();
-                            rect.load('left,top,width,height');
-                            await context.sync();
-                            const img = hoja.shapes.addImage(
-                                soloBase64,
-                                rect.left + 2,
-                                rect.top + 2,
-                                Math.max(40, rect.width - 4),
-                                Math.max(40, rect.height - 4)
-                            );
-                            img.name = 'tg_' + idx + '_' + Date.now();
-                            await context.sync();
-                            feedback('✅ Tarea + miniatura (fallback shapes). Fila ' + filaExcel, true);
-                        }
+                        // getBoundingRect: los valores llegan tras sync(), SIN usar .load()
+                        const rect = celdaA.getBoundingRect();
+                        await context.sync();
+                
+                        const img = hoja.shapes.addImage(
+                            soloBase64,
+                            rect.left + 2,
+                            rect.top + 2,
+                            Math.max(40, rect.width - 4),
+                            Math.max(40, rect.height - 4)
+                        );
+                        img.name = 'tg_' + idx + '_' + Date.now();
+                        await context.sync();
+                
+                        feedback('✅ Miniatura en A' + filaExcel + ' | top=' + Math.round(rect.top) +
+                                 ' left=' + Math.round(rect.left) + ' w=' + Math.round(rect.width), true);
                     } catch (eImg) {
                         feedback('❌ No se pudo incrustar: ' + eImg.message, false);
                     }
