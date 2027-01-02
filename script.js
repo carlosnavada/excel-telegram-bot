@@ -47,14 +47,14 @@ async function resizeImageToThumbnail(blob) {
         const img = new Image();
         img.onload = () => {
             const canvas = document.createElement('canvas');
-            canvas.width = 100;
-            canvas.height = 100;
+            canvas.width = 200;  // ← Más grande
+            canvas.height = 200; // ← Más grande
             const ctx = canvas.getContext('2d');
-            const scale = Math.min(100 / img.width, 100 / img.height);
-            const x = (100 - img.width * scale) / 2;
-            const y = (100 - img.height * scale) / 2;
+            const scale = Math.min(200 / img.width, 200 / img.height);
+            const x = (200 - img.width * scale) / 2;
+            const y = (200 - img.height * scale) / 2;
             ctx.drawImage(img, x, y, img.width * scale, img.height * scale);
-            resolve(canvas.toDataURL('image/jpeg', 0.8));
+            resolve(canvas.toDataURL('image/jpeg', 0.9)); // Calidad 0.9
         };
         img.onerror = reject;
         img.src = URL.createObjectURL(blob);
@@ -331,30 +331,32 @@ const acciones = {
 
                 if (base64) {
                     try {
-                        const soloBase64 = base64.split(',')[1]; // quitar prefijo "data:image/..."
+                        const soloBase64 = base64.split(',')[1];
                         
-                        // Coordenadas MANUALES (sin getBoundingRect, sin cell.addImage)
-                        // Fila 1 (cabecera) = ~20pt de alto
-                        // Cada fila de datos = 120pt de alto (lo que configuramos)
-                        // Columna A = 120pt de ancho (lo que configuramos)
-                        const ALTO_CABECERA = 20;
-                        const ALTO_FILA = 120;
-                        const ANCHO_COL_A = 120;
+                        // ── FÓRMULA DE POSICIÓN SEGURA ──
+                        // Fila 1 (cabecera) ocupa aprox 15 puntos de alto.
+                        // Cada fila de datos ocupa 120 puntos (lo que configuramos).
+                        // Queremos meter la imagen en la fila 'filaExcel'.
                         
-                        // filaExcel es 1-based (2 = primera fila de datos)
-                        const numFilasAnteriores = filaExcel - 2; // 0 para la primera fila de datos
-                        const imgTop = ALTO_CABECERA + (numFilasAnteriores * ALTO_FILA) + 5; // +5 margen
-                        const imgLeft = 5; // margen izquierdo
-                        const imgWidth = ANCHO_COL_A - 10; // 110
-                        const imgHeight = 110; // un poco menos que el alto de fila
+                        const ALTO_CABECERA = 15; 
+                        const ALTO_FILA_DATOS = 120;
+                        const MARGEN = 2;
+                        
+                        // Si filaExcel es 2 (primera de datos), offset es 0. Si es 3, offset es 120, etc.
+                        const offsetFilas = (filaExcel - 2) * ALTO_FILA_DATOS;
+                        
+                        const imgTop = ALTO_CABECERA + offsetFilas + MARGEN;
+                        const imgLeft = MARGEN;
+                        const imgWidth = 150;  // ← 150 puntos (aprox 5cm), se verá bien
+                        const imgHeight = 150; // ← 150 puntos
                         
                         const img = hoja.shapes.addImage(soloBase64, imgLeft, imgTop, imgWidth, imgHeight);
-                        img.name = 'tg_' + idx + '_' + Date.now();
+                        img.name = 'tg_img_' + Date.now();
                         await context.sync();
                         
-                        feedback('✅ Miniatura en fila ' + filaExcel + ' (top=' + imgTop + ')', true);
+                        feedback('✅ Imagen incrustada en fila ' + filaExcel + ' (top=' + imgTop + ')', true);
                     } catch (eImg) {
-                        feedback('❌ No se pudo incrustar: ' + eImg.message, false);
+                        feedback('❌ Error imagen: ' + eImg.message, false);
                     }
                 } else {
                     feedback('✅ Tarea añadida (fila ' + filaExcel + '). Sin imagen.', true);
