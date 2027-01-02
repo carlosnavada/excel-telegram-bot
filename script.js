@@ -40,6 +40,7 @@ function blobToBase64(blob) {
     });
 }
 // Redimensiona una imagen a 60x60 píxeles usando canvas
+// Redimensiona una imagen a 100x100 píxeles usando canvas
 async function resizeImageToThumbnail(blob) {
     return new Promise((resolve, reject) => {
         const img = new Image();
@@ -47,13 +48,11 @@ async function resizeImageToThumbnail(blob) {
             const canvas = document.createElement('canvas');
             canvas.width = 100;
             canvas.height = 100;
-            const ctx = canvas.getContext('2d');
-            // Mantener proporción y centrar
+            const ctx = canvas.getContext('2d');   // ← ESTA LÍNEA SÍ VA
             const scale = Math.min(100 / img.width, 100 / img.height);
             const x = (100 - img.width * scale) / 2;
             const y = (100 - img.height * scale) / 2;
             ctx.drawImage(img, x, y, img.width * scale, img.height * scale);
-            // Convertir a base64 (sin prefijo)
             const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
             resolve(dataUrl.split(',')[1]);
         };
@@ -333,53 +332,37 @@ const acciones = {
 
                 if (base64) {
                     try {
-                        // ── MÉTODO HÍBRIDO: getBoundingRect con fallback mejorado ──
-                        let imgLeft = 2, imgTop = 20, imgWidth = 100, imgHeight = 100;
-                        
-                        try {
-                            // Intentar obtener coordenadas reales de la celda
-                            const celdaA = hoja.getCell(filaExcel - 1, 0);
-                            const rect = celdaA.getBoundingRect();
-                            context.load(rect);
+                        const celdaA = hoja.getCell(filaExcel - 1, 0); // 0-based → fila de datos
+                
+                        // ── MÉTODO 1 (moderno): incrustar DENTRO de la celda, sin coordenadas ──
+                        if (typeof celdaA.addImage === 'function') {
+                            celdaA.addImage(base64);
                             await context.sync();
-                            
-                            if (rect && typeof rect.top === 'number' && !isNaN(rect.top) && rect.top > 0) {
-                                // Coordenadas reales disponibles
-                                imgLeft = rect.left + 2;
-                                imgTop = rect.top + 2;
-                                imgWidth = Math.max(40, rect.width - 4);
-                                imgHeight = Math.max(40, rect.height - 4);
-                                console.log('📐 Coordenadas reales:', { left: rect.left, top: rect.top, width: rect.width, height: rect.height });
-                            } else {
-                                throw new Error('Coordenadas inválidas');
-                            }
-                        } catch (eRect) {
-                            // Fallback: cálculo manual más preciso
-                            // Fila 1 (cabecera) ≈ 20pt, cada fila de datos = 120pt
-                            const ALTO_CABECERA = 20;
-                            const ALTO_FILA_DATOS = 120;
-                            const numFilasDatosAnteriores = filaExcel - 2; // filaExcel=2 → 0 filas anteriores
-                            imgTop = ALTO_CABECERA + (numFilasDatosAnteriores * ALTO_FILA_DATOS) + 2;
-                            imgLeft = 2;
-                            imgWidth = 100;
-                            imgHeight = 100;
-                            console.log('📐 Fallback manual:', { filaExcel, numFilasDatosAnteriores, imgTop });
+                            feedback('✅ Tarea + miniatura incrustada en celda A' + filaExcel + ' (método celda).', true);
+                        } else {
+                            // ── MÉTODO 2 (fallback): shapes.addImage con boundingRect fiable ──
+                            const rect = celdaA.getBoundingRect();
+                            rect.load('left,top,width,height');
+                            await context.sync();
+                            const img = hoja.shapes.addImage(
+                                base64,
+                                rect.left + 2,
+                                rect.top + 2,
+                                Math.max(40, rect.width - 4),
+                                Math.max(40, rect.height - 4)
+                            );
+                            img.name = 'tg_' + idx + '_' + Date.now();
+                            await context.sync();
+                            // Mostrar coords en el feedback para diagnosticar sin F12
+                            feedback('✅ Tarea + miniatura (fallback). Fila ' + filaExcel +
+                                     ' | top=' + Math.round(rect.top) + ' left=' + Math.round(rect.left) +
+                                     ' w=' + Math.round(rect.width), true);
                         }
-                        
-                        console.log('🎯 Coordenadas finales:', { imgLeft, imgTop, imgWidth, imgHeight });
-                        
-                        const imagen = hoja.shapes.addImage(base64, imgLeft, imgTop, imgWidth, imgHeight);
-                        imagen.name = 'tg_' + idx + '_' + Date.now();
-                        await context.sync();
-                        console.log('✅ Imagen incrustada en fila', filaExcel);
-                        feedback('✅ Tarea añadida + miniatura incrustada (fila ' + filaExcel + ').', true);
                     } catch (eImg) {
-                        console.error('❌ Error al incrustar imagen:', eImg.message);
-                        feedback('✅ Tarea añadida (fila ' + filaExcel + '), pero no se pudo incrustar la imagen: ' + eImg.message, false);
-                    }            
-
+                        feedback('❌ No se pudo incrustar la imagen: ' + eImg.message, false);
+                    }
                 } else {
-                    feedback('✅ Tarea añadida a '+HOJA_TELEGRAM+' (fila '+filaExcel+'). Sin imagen.', true);
+                    feedback('✅ Tarea añadida (fila ' + filaExcel + '). Sin imagen.', true);
                 }
             });
         } catch (e) { feedback('❌ Error al convertir: '+e.message, false); }
