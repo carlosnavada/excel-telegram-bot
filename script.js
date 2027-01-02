@@ -31,6 +31,7 @@ function formatFecha(ts) { return new Date(ts*1000).toLocaleString('es-ES',{day:
 function soloFecha(ts) { return new Date(ts*1000).toLocaleDateString('es-ES'); }
 function soloHora(ts)  { return new Date(ts*1000).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}); }
 function escapeHtml(t) { if(!t) return ''; return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
 function blobToBase64(blob) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -39,9 +40,8 @@ function blobToBase64(blob) {
         reader.readAsDataURL(blob);
     });
 }
-// Redimensiona una imagen a 60x60 píxeles usando canvas
-// Redimensiona una imagen a 100x100 píxeles usando canvas
-// Redimensiona la imagen a 100x100 y devuelve el DATA URL COMPLETO
+
+// Redimensiona la imagen a 100x100 y devuelve el data URL COMPLETO
 async function resizeImageToThumbnail(blob) {
     return new Promise((resolve, reject) => {
         const img = new Image();
@@ -54,13 +54,13 @@ async function resizeImageToThumbnail(blob) {
             const x = (100 - img.width * scale) / 2;
             const y = (100 - img.height * scale) / 2;
             ctx.drawImage(img, x, y, img.width * scale, img.height * scale);
-            // ⬇️ Devolvemos el data URL COMPLETO (con "data:image/jpeg;base64,")
             resolve(canvas.toDataURL('image/jpeg', 0.8));
         };
         img.onerror = reject;
         img.src = URL.createObjectURL(blob);
     });
 }
+
 function extraerDatos(msg) {
     const tipo = msg.video ? 'vídeo' : msg.photo ? 'foto' : msg.document ? 'documento' : (msg.text||msg.caption||'').match(/https?:\/\//) ? 'enlace' : 'texto';
     const canal = msg.forward_from_chat ? (msg.forward_from_chat.title || msg.forward_from_chat.username || 'canal') : '';
@@ -92,7 +92,7 @@ async function descargarArchivo(fileId, tipo, timestamp, autor, nombreOriginal =
     const LIMITE_MB = 15;
     if (tamanoBytes && tamanoBytes > LIMITE_MB * 1024 * 1024) {
         const mb = (tamanoBytes/1024/1024).toFixed(1);
-        feedback(`⚠️ Archivo muy grande (${mb} MB). El plan gratuito de Cloudflare no permite descargarlo. Guárdalo desde Telegram de escritorio.`, false);
+        feedback(`⚠️ Archivo muy grande (${mb} MB). Guárdalo desde Telegram de escritorio.`, false);
         return;
     }
     try {
@@ -299,9 +299,7 @@ const acciones = {
                 const res = await fetch(TG_PROXY_URL+'/download?file_id='+encodeURIComponent(imgFileId), { method:'GET', headers:{ 'Authorization':'Bearer '+key } });
                 if (res.ok) {
                     const blob = await res.blob();
-                    // Redimensionar a 60x60 antes de convertir a base64
                     base64 = await resizeImageToThumbnail(blob);
-                    console.log('🖼️ Miniatura redimensionada a 60x60, base64 length:', base64.length);
                 }
             } catch (e) { console.warn('No se pudo preparar la miniatura:', e.message); }
         }
@@ -333,36 +331,44 @@ const acciones = {
 
                 if (base64) {
                     try {
-                        const celdaA = hoja.getCell(filaExcel - 1, 0); // 0-based
-                
-                        // Intentar Range.addImage() (API moderna, canal Beta)
-                        if (typeof celdaA.addImage === 'function') {
-                            // addImage() espera el base64 SIN prefijo "data:image/..."
-                            const soloBase64 = base64.split(',')[1];
-                            celdaA.addImage(soloBase64);
-                            await context.sync();
-                            feedback('✅ Miniatura incrustada en A' + filaExcel + ' (Range.addImage).', true);
+                        // Usamos SOLO shapes.addImage (API estable) con getBoundingRect SIN .load()
+                        const celdaA = hoja.getCell(filaExcel - 1, 0);
+                        const soloBase64 = base64.split(',')[1];
+                        const rect = celdaA.getBoundingRect();
+                        await context.sync();
+
+                        // Validación: si rect.top es undefined o NaN, usar cálculo manual
+                        let imgTop, imgLeft, imgWidth, imgHeight;
+                        if (rect && typeof rect.top === 'number' && !isNaN(rect.top) && rect.top > 0) {
+                            imgLeft = rect.left + 2;
+                            imgTop = rect.top + 2;
+                            imgWidth = Math.max(40, rect.width - 4);
+                            imgHeight = Math.max(40, rect.height - 4);
                         } else {
-                            // Fallback: shapes.addImage con coordenadas manuales
-                            const soloBase64 = base64.split(',')[1];
+                            // Fallback manual: cabecera ~20pt, cada fila ~120pt
                             const ALTO_CABECERA = 20;
                             const ALTO_FILA = 120;
-                            const imgTop = ALTO_CABECERA + ((filaExcel - 2) * ALTO_FILA) + 2;
-                            const imgLeft = 2;
-                            const imgWidth = 116;
-                            const imgHeight = 116;
-                
-                            const img = hoja.shapes.addImage(soloBase64, imgLeft, imgTop, imgWidth, imgHeight);
-                            img.name = 'tg_' + idx + '_' + Date.now();
-                            await context.sync();
-                            feedback('✅ Miniatura incrustada (fallback shapes). Fila ' + filaExcel + ' top=' + imgTop, true);
+                            const numFilasAnteriores = filaExcel - 2;
+                            imgTop = ALTO_CABECERA + (numFilasAnteriores * ALTO_FILA) + 2;
+                            imgLeft = 2;
+                            imgWidth = 116;
+                            imgHeight = 116;
                         }
+
+                        const img = hoja.shapes.addImage(soloBase64, imgLeft, imgTop, imgWidth, imgHeight);
+                        img.name = 'tg_' + idx + '_' + Date.now();
+                        await context.sync();
+                        feedback('✅ Miniatura en A' + filaExcel + ' | top=' + Math.round(imgTop) + ' left=' + Math.round(imgLeft) + ' w=' + Math.round(imgWidth), true);
                     } catch (eImg) {
                         feedback('❌ No se pudo incrustar: ' + eImg.message, false);
                     }
                 } else {
                     feedback('✅ Tarea añadida (fila ' + filaExcel + '). Sin imagen.', true);
                 }
+            });
+        } catch (e) { feedback('❌ Error al convertir: ' + e.message, false); }
+    },
+
     enviarTelegram: async () => {
         const key = localStorage.getItem('tg_access_key') || document.getElementById('tg-access-key')?.value.trim();
         const input = document.getElementById('tg-envio');
