@@ -333,28 +333,22 @@ const acciones = {
                     try {
                         const soloBase64 = base64.split(',')[1];
                         
-                        // ── FÓRMULA DE POSICIÓN SEGURA ──
-                        // Fila 1 (cabecera) ocupa aprox 15 puntos de alto.
-                        // Cada fila de datos ocupa 120 puntos (lo que configuramos).
-                        // Queremos meter la imagen en la fila 'filaExcel'.
-                        
-                        const ALTO_CABECERA = 15; 
+                        // Coordenadas para que la imagen quepa DENTRO de la celda A
+                        const ALTO_CABECERA = 15;
                         const ALTO_FILA_DATOS = 120;
-                        const MARGEN = 2;
+                        const MARGEN = 10;
                         
-                        // Si filaExcel es 2 (primera de datos), offset es 0. Si es 3, offset es 120, etc.
                         const offsetFilas = (filaExcel - 2) * ALTO_FILA_DATOS;
-                        
                         const imgTop = ALTO_CABECERA + offsetFilas + MARGEN;
                         const imgLeft = MARGEN;
-                        const imgWidth = 150;  // ← 150 puntos (aprox 5cm), se verá bien
-                        const imgHeight = 150; // ← 150 puntos
+                        const imgWidth = 100;   // ← Reducido de 150 a 100
+                        const imgHeight = 100;  // ← Reducido de 150 a 100
                         
                         const img = hoja.shapes.addImage(soloBase64, imgLeft, imgTop, imgWidth, imgHeight);
                         img.name = 'tg_img_' + Date.now();
                         await context.sync();
                         
-                        feedback('✅ Imagen incrustada en fila ' + filaExcel + ' (top=' + imgTop + ')', true);
+                        feedback('✅ Imagen incrustada en fila ' + filaExcel, true);
                     } catch (eImg) {
                         feedback('❌ Error imagen: ' + eImg.message, false);
                     }
