@@ -331,34 +331,28 @@ const acciones = {
 
                 if (base64) {
                     try {
-                        // Usamos SOLO shapes.addImage (API estable) con getBoundingRect SIN .load()
-                        const celdaA = hoja.getCell(filaExcel - 1, 0);
-                        const soloBase64 = base64.split(',')[1];
-                        const rect = celdaA.getBoundingRect();
-                        await context.sync();
-
-                        // Validación: si rect.top es undefined o NaN, usar cálculo manual
-                        let imgTop, imgLeft, imgWidth, imgHeight;
-                        if (rect && typeof rect.top === 'number' && !isNaN(rect.top) && rect.top > 0) {
-                            imgLeft = rect.left + 2;
-                            imgTop = rect.top + 2;
-                            imgWidth = Math.max(40, rect.width - 4);
-                            imgHeight = Math.max(40, rect.height - 4);
-                        } else {
-                            // Fallback manual: cabecera ~20pt, cada fila ~120pt
-                            const ALTO_CABECERA = 20;
-                            const ALTO_FILA = 120;
-                            const numFilasAnteriores = filaExcel - 2;
-                            imgTop = ALTO_CABECERA + (numFilasAnteriores * ALTO_FILA) + 2;
-                            imgLeft = 2;
-                            imgWidth = 116;
-                            imgHeight = 116;
-                        }
-
+                        const soloBase64 = base64.split(',')[1]; // quitar prefijo "data:image/..."
+                        
+                        // Coordenadas MANUALES (sin getBoundingRect, sin cell.addImage)
+                        // Fila 1 (cabecera) = ~20pt de alto
+                        // Cada fila de datos = 120pt de alto (lo que configuramos)
+                        // Columna A = 120pt de ancho (lo que configuramos)
+                        const ALTO_CABECERA = 20;
+                        const ALTO_FILA = 120;
+                        const ANCHO_COL_A = 120;
+                        
+                        // filaExcel es 1-based (2 = primera fila de datos)
+                        const numFilasAnteriores = filaExcel - 2; // 0 para la primera fila de datos
+                        const imgTop = ALTO_CABECERA + (numFilasAnteriores * ALTO_FILA) + 5; // +5 margen
+                        const imgLeft = 5; // margen izquierdo
+                        const imgWidth = ANCHO_COL_A - 10; // 110
+                        const imgHeight = 110; // un poco menos que el alto de fila
+                        
                         const img = hoja.shapes.addImage(soloBase64, imgLeft, imgTop, imgWidth, imgHeight);
                         img.name = 'tg_' + idx + '_' + Date.now();
                         await context.sync();
-                        feedback('✅ Miniatura en A' + filaExcel + ' | top=' + Math.round(imgTop) + ' left=' + Math.round(imgLeft) + ' w=' + Math.round(imgWidth), true);
+                        
+                        feedback('✅ Miniatura en fila ' + filaExcel + ' (top=' + imgTop + ')', true);
                     } catch (eImg) {
                         feedback('❌ No se pudo incrustar: ' + eImg.message, false);
                     }
