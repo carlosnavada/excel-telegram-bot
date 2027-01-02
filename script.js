@@ -331,26 +331,33 @@ const acciones = {
 
                 if (base64) {
                     try {
-                        const soloBase64 = base64.split(',')[1];
-                        
-                        // Coordenadas para que la imagen quepa DENTRO de la celda A
-                        const ALTO_CABECERA = 15;
-                        const ALTO_FILA_DATOS = 120;
-                        const MARGEN = 10;
-                        
-                        const offsetFilas = (filaExcel - 2) * ALTO_FILA_DATOS;
-                        const imgTop = ALTO_CABECERA + offsetFilas + MARGEN;
-                        const imgLeft = MARGEN;
-                        const imgWidth = 100;   // ← Reducido de 150 a 100
-                        const imgHeight = 100;  // ← Reducido de 150 a 100
-                        
-                        const img = hoja.shapes.addImage(soloBase64, imgLeft, imgTop, imgWidth, imgHeight);
-                        img.name = 'tg_img_' + Date.now();
+                        // base64 viene como data URL completo: "data:image/jpeg;base64,..."
+                        // La función IMAGE() de Excel 365 lo acepta tal cual.
+                        // Tercer argumento 1 = "ajustar a la celda" (fit) → no invade contiguas.
+                        const safeUrl = base64.replace(/"/g, '""');
+                        const celdaA = hoja.getCell(filaExcel - 1, 0);
+                        celdaA.formulas = [[`=IMAGE("${safeUrl}","Miniatura Telegram",1)`]];
                         await context.sync();
-                        
-                        feedback('✅ Imagen incrustada en fila ' + filaExcel, true);
+                        feedback('✅ Imagen incrustada en A' + filaExcel + ' (función IMAGE).', true);
                     } catch (eImg) {
-                        feedback('❌ Error imagen: ' + eImg.message, false);
+                        // Fallback si la función IMAGE no estuviera disponible
+                        try {
+                            const soloBase64 = base64.split(',')[1];
+                            const celdaA = hoja.getCell(filaExcel - 1, 0);
+                            celdaA.load(["top","left","width","height"]);
+                            await context.sync();
+                            const pad = 4;
+                            const img = hoja.shapes.addPicture(soloBase64);
+                            img.left = celdaA.left + pad;
+                            img.top = celdaA.top + pad;
+                            img.width = Math.max(10, celdaA.width - pad*2);
+                            img.height = Math.max(10, celdaA.height - pad*2);
+                            img.name = 'tg_' + idx + '_' + Date.now();
+                            await context.sync();
+                            feedback('✅ Imagen incrustada (fallback addPicture). Fila ' + filaExcel, true);
+                        } catch (e2) {
+                            feedback('❌ No se pudo incrustar: ' + e2.message, false);
+                        }
                     }
                 } else {
                     feedback('✅ Tarea añadida (fila ' + filaExcel + '). Sin imagen.', true);
